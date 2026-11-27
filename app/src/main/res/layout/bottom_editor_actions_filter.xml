@@ -4,13 +4,17 @@
     android:id="@+id/bottom_actions_filter_wrapper"
     android:layout_width="match_parent"
     android:layout_height="@dimen/bottom_filters_height"
-    android:paddingTop="@dimen/medium_margin">
+    android:layout_marginStart="12dp"
+    android:layout_marginEnd="12dp"
+    android:layout_marginBottom="8dp"
+    android:background="@drawable/expressive_media_floating_surface"
+    android:padding="8dp">
 
     <org.fossify.commons.views.MyRecyclerView
         android:id="@+id/bottom_actions_filter_list"
         android:layout_width="match_parent"
         android:layout_height="@dimen/bottom_filters_height"
-        android:background="@color/crop_image_view_background"
+        android:background="@android:color/transparent"
         android:orientation="horizontal"
         android:overScrollMode="never"
         app:layoutManager="org.fossify.commons.views.MyLinearLayoutManager" />

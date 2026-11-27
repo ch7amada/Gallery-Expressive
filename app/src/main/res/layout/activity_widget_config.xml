@@ -3,19 +3,36 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/config_coordinator"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent">
 
     <RelativeLayout
         android:id="@+id/config_holder"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_centerHorizontal="true"
-        android:layout_margin="@dimen/activity_margin">
+        android:layout_marginStart="20dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="20dp">
+
+        <org.fossify.commons.views.MyTextView
+            android:id="@+id/config_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingBottom="16dp"
+            android:text="@string/widget_configuration"
+            android:textColor="@color/expressive_ink"
+            android:textSize="36sp"
+            android:textStyle="bold" />
 
         <RelativeLayout
             android:id="@+id/folder_picker_holder"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_below="@id/config_title"
+            android:background="@drawable/expressive_settings_row_default"
+            android:padding="12dp"
             android:paddingBottom="@dimen/activity_margin">
 
             <RelativeLayout
@@ -23,7 +40,8 @@
                 style="@style/SettingsHolderCheckboxStyle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="?attr/selectableItemBackground">
+                android:background="@drawable/expressive_settings_row"
+                android:tag="expressive-tonal-surface">
 
                 <org.fossify.commons.views.MyMaterialSwitch
                     android:id="@+id/folder_picker_show_folder_name"
@@ -62,7 +80,7 @@
             android:layout_height="wrap_content"
             android:layout_below="@+id/folder_picker_holder"
             android:layout_marginTop="@dimen/activity_margin"
-            android:background="@drawable/widget_round_background">
+            android:background="@drawable/expressive_widget_preview_background">
 
             <org.fossify.commons.views.MySquareImageView
                 android:id="@+id/config_image"

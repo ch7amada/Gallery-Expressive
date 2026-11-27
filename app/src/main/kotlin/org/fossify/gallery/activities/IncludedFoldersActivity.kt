@@ -3,6 +3,7 @@ package org.fossify.gallery.activities
 import android.os.Bundle
 import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.getProperTextColor
+import org.fossify.commons.extensions.getProperBackgroundColor
 import org.fossify.commons.extensions.viewBinding
 import org.fossify.commons.helpers.NavigationIcon
 import org.fossify.commons.interfaces.RefreshRecyclerViewListener
@@ -10,6 +11,7 @@ import org.fossify.gallery.R
 import org.fossify.gallery.adapters.ManageFoldersAdapter
 import org.fossify.gallery.databinding.ActivityManageFoldersBinding
 import org.fossify.gallery.extensions.config
+import org.fossify.gallery.extensions.updateExpressiveSurfaces
 
 class IncludedFoldersActivity : SimpleActivity(), RefreshRecyclerViewListener {
 
@@ -18,6 +20,8 @@ class IncludedFoldersActivity : SimpleActivity(), RefreshRecyclerViewListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
+        binding.manageFoldersCoordinator.setBackgroundColor(getProperBackgroundColor())
+        binding.manageFoldersAppbar.setBackgroundColor(getProperBackgroundColor())
         updateFolders()
         setupOptionsMenu()
         binding.manageFoldersToolbar.title = getString(R.string.include_folders)
@@ -41,6 +45,7 @@ class IncludedFoldersActivity : SimpleActivity(), RefreshRecyclerViewListener {
             text = getString(R.string.included_activity_placeholder)
             beVisibleIf(folders.isEmpty())
             setTextColor(getProperTextColor())
+            updateExpressiveSurfaces()
         }
 
         val adapter = ManageFoldersAdapter(this, folders, false, this, binding.manageFoldersList) {}

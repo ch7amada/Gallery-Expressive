@@ -37,6 +37,8 @@ class WidgetConfigureActivity : SimpleActivity() {
         super.onCreate(savedInstanceState)
         setResult(RESULT_CANCELED)
         setContentView(binding.root)
+        binding.root.setBackgroundColor(getProperBackgroundColor())
+        binding.configTitle.setTextColor(getProperTextColor())
         setupEdgeToEdge(padTopSystem = listOf(binding.configHolder), padBottomSystem = listOf(binding.root))
         initVariables()
 
@@ -53,6 +55,7 @@ class WidgetConfigureActivity : SimpleActivity() {
         binding.configImageHolder.setOnClickListener { changeSelectedFolder() }
 
         updateTextColors(binding.folderPickerHolder)
+        binding.folderPickerHolder.updateExpressiveSurfaces()
         val primaryColor = getProperPrimaryColor()
         binding.configBgSeekbar.setColors(mTextColor, primaryColor, primaryColor)
         binding.folderPickerHolder.background = ColorDrawable(getProperBackgroundColor())

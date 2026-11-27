@@ -6,6 +6,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.text.TextUtils
 import android.widget.Toast
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import org.fossify.commons.dialogs.*
@@ -37,6 +39,8 @@ class SettingsActivity : SimpleActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
+        binding.settingsCoordinator.setBackgroundColor(getProperBackgroundColor())
+        binding.settingsAppbar.setBackgroundColor(getProperBackgroundColor())
 
         setupEdgeToEdge(
             padTopSystem = listOf(binding.settingsAppbar),
@@ -52,6 +56,9 @@ class SettingsActivity : SimpleActivity() {
     }
 
     private fun setupSettingItems() {
+        ViewCompat.setAccessibilityHeading(binding.settingsPageTitle, true)
+        binding.settingsPageTitle.setTextColor(getProperTextColor())
+        binding.settingsHolder.updateExpressiveSurfaces()
         setupCustomizeColors()
         setupUseEnglish()
         setupLanguage()
@@ -111,6 +118,8 @@ class SettingsActivity : SimpleActivity() {
         setupExportSettings()
         setupImportSettings()
 
+        val accent = getProperPrimaryColor()
+        val sectionColor = if (ColorUtils.calculateContrast(accent, getProperBackgroundColor()) >= 3.0) accent else getProperTextColor()
         arrayOf(
             binding.settingsColorCustomizationSectionLabel,
             binding.settingsGeneralSettingsLabel,
@@ -126,7 +135,8 @@ class SettingsActivity : SimpleActivity() {
             binding.settingsRecycleBinLabel,
             binding.settingsMigratingLabel
         ).forEach {
-            it.setTextColor(getProperPrimaryColor())
+            it.setTextColor(sectionColor)
+            ViewCompat.setAccessibilityHeading(it, true)
         }
     }
 

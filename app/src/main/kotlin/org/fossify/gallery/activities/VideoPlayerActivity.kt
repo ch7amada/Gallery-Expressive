@@ -178,6 +178,7 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
 
         mOriginalBrightness = window.updateBrightness(config.maxBrightness, mOriginalBrightness)
         updateTextColors(binding.videoPlayerHolder)
+        binding.bottomVideoTimeHolder.videoTogglePlayPause.setColorFilter(getColor(R.color.expressive_action_ink))
     }
 
     override fun onPause() {
@@ -497,6 +498,7 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
 
     private fun resumeVideo() {
         binding.bottomVideoTimeHolder.videoTogglePlayPause.setImageResource(org.fossify.commons.R.drawable.ic_pause_outline_vector)
+        binding.bottomVideoTimeHolder.videoTogglePlayPause.contentDescription = getString(R.string.pause_video)
         if (mExoPlayer == null) {
             return
         }
@@ -514,6 +516,7 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
 
     private fun pauseVideo() {
         binding.bottomVideoTimeHolder.videoTogglePlayPause.setImageResource(org.fossify.commons.R.drawable.ic_play_outline_vector)
+        binding.bottomVideoTimeHolder.videoTogglePlayPause.contentDescription = getString(R.string.play_video)
         if (mExoPlayer == null) {
             return
         }
@@ -664,6 +667,7 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
             binding.bottomVideoTimeHolder.videoCurrTime,
             binding.bottomVideoTimeHolder.videoSeekbar,
             binding.bottomVideoTimeHolder.videoDuration,
+            binding.bottomVideoTimeHolder.videoTimeHolderBackground,
             binding.topShadow,
             binding.videoBottomGradient
         ).forEach {

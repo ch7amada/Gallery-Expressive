@@ -3,6 +3,7 @@ package org.fossify.gallery.activities
 import android.os.Bundle
 import org.fossify.commons.dialogs.FilePickerDialog
 import org.fossify.commons.extensions.beVisibleIf
+import org.fossify.commons.extensions.getProperBackgroundColor
 import org.fossify.commons.extensions.getProperTextColor
 import org.fossify.commons.extensions.viewBinding
 import org.fossify.commons.helpers.NavigationIcon
@@ -14,6 +15,7 @@ import org.fossify.gallery.databinding.ActivityManageFoldersBinding
 import org.fossify.gallery.extensions.addNoMedia
 import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.getNoMediaFolders
+import org.fossify.gallery.extensions.updateExpressiveSurfaces
 
 class HiddenFoldersActivity : SimpleActivity(), RefreshRecyclerViewListener {
 
@@ -21,6 +23,8 @@ class HiddenFoldersActivity : SimpleActivity(), RefreshRecyclerViewListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
+        binding.manageFoldersCoordinator.setBackgroundColor(getProperBackgroundColor())
+        binding.manageFoldersAppbar.setBackgroundColor(getProperBackgroundColor())
         updateFolders()
         setupOptionsMenu()
         binding.manageFoldersToolbar.title = getString(R.string.hidden_folders)
@@ -44,6 +48,7 @@ class HiddenFoldersActivity : SimpleActivity(), RefreshRecyclerViewListener {
                     text = getString(R.string.hidden_folders_placeholder)
                     beVisibleIf(it.isEmpty())
                     setTextColor(getProperTextColor())
+                    updateExpressiveSurfaces()
                 }
 
                 val adapter = ManageHiddenFoldersAdapter(this, it, this, binding.manageFoldersList) {}

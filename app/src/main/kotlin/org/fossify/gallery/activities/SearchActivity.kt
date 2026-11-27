@@ -41,6 +41,9 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
         setupOptionsMenu()
+        binding.searchCoordinator.setBackgroundColor(getProperBackgroundColor())
+        binding.searchHeading.text = getString(org.fossify.commons.R.string.search)
+        binding.searchHeading.setTextColor(getColor(R.color.expressive_lead).getContrastColor())
         setupEdgeToEdge(
             padTopSystem = listOf(binding.searchMenu),
             padBottomImeAndSystem = listOf(binding.searchGrid)
@@ -53,6 +56,8 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
     override fun onResume() {
         super.onResume()
         updateMenuColors()
+        binding.searchCoordinator.setBackgroundColor(getProperBackgroundColor())
+        binding.searchHeading.setTextColor(getColor(R.color.expressive_lead).getContrastColor())
     }
 
     override fun onDestroy() {

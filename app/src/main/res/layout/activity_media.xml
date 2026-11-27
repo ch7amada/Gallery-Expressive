@@ -4,7 +4,8 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/media_coordinator"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@color/expressive_canvas">
 
     <org.fossify.commons.views.MySearchMenu
         android:id="@+id/media_menu"
@@ -29,8 +30,46 @@
         android:layout_height="wrap_content"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
+        <LinearLayout
+            android:id="@+id/media_feature"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/expressive_feature_surface"
+            android:gravity="center_vertical"
+            android:minHeight="@dimen/browse_feature_min_height"
+            android:orientation="horizontal"
+            android:paddingStart="24dp"
+            android:paddingTop="18dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="18dp">
+
+            <org.fossify.commons.views.MyTextView
+                android:id="@+id/media_heading"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:accessibilityHeading="true"
+                android:fontFamily="sans-serif-black"
+                android:lineSpacingMultiplier="0.9"
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="28sp"
+                android:autoSizeMaxTextSize="44sp"
+                android:autoSizeStepGranularity="2sp"
+                android:text="@string/browse_media_all"
+                android:textColor="@color/expressive_ink"
+                android:textSize="44sp" />
+
+        </LinearLayout>
+
         <org.fossify.commons.views.MyTextView
             android:id="@+id/media_empty_text_placeholder"
+            android:layout_below="@id/media_feature"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:alpha="0.8"
@@ -57,6 +96,7 @@
 
         <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
             android:id="@+id/media_refresh_layout"
+            android:layout_below="@id/media_feature"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
@@ -78,4 +118,49 @@
             </com.qtalk.recyclerviewfastscroller.RecyclerViewFastScroller>
         </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
     </RelativeLayout>
+
+    <FrameLayout
+        android:id="@+id/media_mode_inset_wrapper"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom">
+
+        <RadioGroup
+            android:id="@+id/media_mode_switch"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/expressive_mode_surface"
+            android:orientation="horizontal"
+            android:padding="5dp"
+            android:visibility="gone">
+
+        <RadioButton
+            android:id="@+id/media_folders_mode"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:minWidth="112dp"
+            android:button="@null"
+            android:background="@drawable/expressive_mode_option"
+            android:gravity="center"
+            android:paddingHorizontal="12dp"
+            android:textAllCaps="true"
+            android:text="@string/browse_folders" />
+
+        <RadioButton
+            android:id="@+id/media_all_mode"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:minWidth="112dp"
+            android:button="@null"
+            android:background="@drawable/expressive_mode_option"
+            android:gravity="center"
+            android:paddingHorizontal="12dp"
+            android:textAllCaps="true"
+            android:text="@string/browse_all_files" />
+        </RadioGroup>
+    </FrameLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

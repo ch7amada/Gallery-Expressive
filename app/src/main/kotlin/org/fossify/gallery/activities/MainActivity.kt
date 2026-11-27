@@ -2,15 +2,20 @@ package org.fossify.gallery.activities
 
 import android.content.ClipData
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.provider.MediaStore
 import android.provider.MediaStore.Images
 import android.provider.MediaStore.Video
+import android.view.View
 import android.view.ViewGroup
 import android.widget.RelativeLayout
 import android.widget.Toast
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.doOnLayout
 import androidx.recyclerview.widget.RecyclerView
 import org.fossify.commons.dialogs.CreateNewFolderDialog
 import org.fossify.commons.dialogs.FilePickerDialog
@@ -23,6 +28,7 @@ import org.fossify.commons.extensions.beVisible
 import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.checkWhatsNew
 import org.fossify.commons.extensions.deleteFiles
+import org.fossify.commons.extensions.ensureBasePadding
 import org.fossify.commons.extensions.getDoesFilePathExist
 import org.fossify.commons.extensions.getFileCount
 import org.fossify.commons.extensions.getFilePublicUri
@@ -31,6 +37,7 @@ import org.fossify.commons.extensions.getLatestMediaByDateId
 import org.fossify.commons.extensions.getLatestMediaId
 import org.fossify.commons.extensions.getMimeType
 import org.fossify.commons.extensions.getProperBackgroundColor
+import org.fossify.commons.extensions.getContrastColor
 import org.fossify.commons.extensions.getProperPrimaryColor
 import org.fossify.commons.extensions.getProperSize
 import org.fossify.commons.extensions.getProperTextColor
@@ -49,6 +56,7 @@ import org.fossify.commons.extensions.isGone
 import org.fossify.commons.extensions.isImageFast
 import org.fossify.commons.extensions.isMediaFile
 import org.fossify.commons.extensions.isPathOnOTG
+import org.fossify.commons.extensions.isDynamicTheme
 import org.fossify.commons.extensions.isRawFast
 import org.fossify.commons.extensions.isSvg
 import org.fossify.commons.extensions.isVideoFast
@@ -174,6 +182,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     private var mWasMediaManagementPromptShown = false
     private var mLatestMediaId = 0L
     private var mLatestMediaDateId = 0L
+    private var mDirectoriesGridBaseBottomPadding = 0
 
     // used at "Group direct subfolders" for navigation
     private var mCurrentPathPrefix = ""
@@ -230,8 +239,9 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         setupOptionsMenu()
         refreshMenuItems()
 
+        mDirectoriesGridBaseBottomPadding = binding.directoriesGrid.ensureBasePadding()[3]
         setupEdgeToEdge(
-            padBottomImeAndSystem = listOf(binding.directoriesGrid)
+            padBottomImeAndSystem = listOf(binding.directoriesGrid, binding.browseModeInsetWrapper)
         )
 
         binding.directoriesRefreshLayout.setOnRefreshListener { getDirectories() }
@@ -268,6 +278,10 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         binding.directoriesSwitchSearching.setOnClickListener {
             launchSearchActivity()
         }
+        binding.browseModeSwitch.check(R.id.browse_folders_mode)
+        binding.browseModeSwitch.setOnCheckedChangeListener { _, checkedId ->
+            if (checkedId == R.id.browse_all_mode) showAllMedia()
+        }
 
         // just request the permission, tryLoadGallery will then trigger in onResume
         handleMediaPermissions()
@@ -291,6 +305,37 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     override fun onResume() {
         super.onResume()
         updateMenuColors()
+        binding.directoriesCoordinator.setBackgroundColor(getProperBackgroundColor())
+        val leadColor = if (isDynamicTheme()) {
+            getColor(R.color.expressive_lead)
+        } else {
+            ColorUtils.blendARGB(getProperBackgroundColor(), getProperPrimaryColor(), 0.14f)
+        }
+        binding.browseFeature.backgroundTintList = ColorStateList.valueOf(leadColor)
+        binding.browseHeading.setTextColor(leadColor.getContrastColor())
+        val selectedModeColor = ColorUtils.setAlphaComponent(
+            getProperPrimaryColor().takeIf { ColorUtils.calculateContrast(it, getColor(R.color.expressive_mode_surface)) >= 3.0 }
+                ?: getColor(R.color.expressive_mode_fallback),
+            255
+        )
+        val modeBackground = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(
+                selectedModeColor,
+                android.graphics.Color.TRANSPARENT
+            )
+        )
+        val modeText = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(
+                if (ColorUtils.calculateContrast(Color.BLACK, selectedModeColor) >= 4.5) Color.BLACK else Color.WHITE,
+                getColor(R.color.expressive_mode_unselected_ink)
+            )
+        )
+        binding.browseFoldersMode.backgroundTintList = modeBackground
+        binding.browseAllMode.backgroundTintList = modeBackground
+        binding.browseFoldersMode.setTextColor(modeText)
+        binding.browseAllMode.setTextColor(modeText)
         config.isThirdPartyIntent = false
         mDateFormat = config.dateFormat
         mTimeFormat = getTimeFormat()
@@ -403,6 +448,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             } else {
                 mOpenedSubfolders.removeAt(mOpenedSubfolders.lastIndex)
                 mCurrentPathPrefix = mOpenedSubfolders.last()
+                refreshMenuItems()
                 setupAdapter(mDirs)
                 true
             }
@@ -448,8 +494,10 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     }
 
     private fun refreshMenuItems() {
+        val showBrowseModeSwitch = updateBrowseModeSwitch()
         if (!mIsThirdPartyIntent) {
             binding.mainMenu.requireToolbar().menu.apply {
+                findItem(R.id.show_all).isVisible = !showBrowseModeSwitch
                 findItem(R.id.column_count).isVisible = config.viewTypeFolders == VIEW_TYPE_GRID
                 findItem(R.id.set_as_default_folder).isVisible = !config.defaultFolder.isEmpty()
                 findItem(R.id.open_recycle_bin).isVisible =
@@ -469,6 +517,42 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         }
     }
 
+    private fun updateBrowseModeSwitch(): Boolean {
+        val show = !mIsThirdPartyIntent && mCurrentPathPrefix.isEmpty() &&
+            !config.temporarilyShowHidden && !config.temporarilyShowExcluded && !binding.mainMenu.isSearchOpen
+        binding.browseModeInsetWrapper.beVisibleIf(show)
+        binding.browseModeSwitch.beVisibleIf(show)
+
+        if (show) {
+            binding.browseModeSwitch.doOnLayout {
+                val margin = (binding.browseModeSwitch.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+                updateDirectoriesGridBottomClearance(
+                    if (binding.browseModeSwitch.visibility == View.VISIBLE) binding.browseModeSwitch.height + margin else 0
+                )
+            }
+        } else {
+            updateDirectoriesGridBottomClearance(0)
+        }
+        return show
+    }
+
+    private fun updateDirectoriesGridBottomClearance(clearance: Int) {
+        val grid = binding.directoriesGrid
+        val basePadding = grid.ensureBasePadding()
+        val nextBaseBottom = mDirectoriesGridBaseBottomPadding + clearance
+        val paddingChange = nextBaseBottom - basePadding[3]
+        if (paddingChange != 0) {
+            // Commons reapplies insets from this base, so include the measured footer clearance here.
+            basePadding[3] = nextBaseBottom
+            grid.setPaddingRelative(
+                grid.paddingStart,
+                grid.paddingTop,
+                grid.paddingEnd,
+                grid.paddingBottom + paddingChange
+            )
+        }
+    }
+
     private fun setupOptionsMenu() {
         val menuId = if (mIsThirdPartyIntent) {
             R.menu.menu_main_intent
@@ -481,10 +565,12 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         binding.mainMenu.setupMenu()
 
         binding.mainMenu.onSearchOpenListener = {
+            refreshMenuItems()
             if (config.searchAllFilesByDefault) {
                 launchSearchActivity()
             }
         }
+        binding.mainMenu.onSearchClosedListener = { refreshMenuItems() }
 
         binding.mainMenu.onSearchTextChangedListener = { text ->
             setupAdapter(mDirsIgnoringSearch, text)
@@ -847,6 +933,13 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
 
     private fun setupGridLayoutManager() {
         val layoutManager = binding.directoriesGrid.layoutManager as MyGridLayoutManager
+        val gridEdgePadding = resources.getDimensionPixelSize(R.dimen.browse_grid_edge_padding)
+        binding.directoriesGrid.setPaddingRelative(
+            gridEdgePadding,
+            binding.directoriesGrid.paddingTop,
+            gridEdgePadding,
+            binding.directoriesGrid.paddingBottom
+        )
         if (config.scrollHorizontally) {
             layoutManager.orientation = RecyclerView.HORIZONTAL
             binding.directoriesRefreshLayout.layoutParams =
@@ -868,6 +961,12 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
 
     private fun setupListLayoutManager() {
         val layoutManager = binding.directoriesGrid.layoutManager as MyGridLayoutManager
+        binding.directoriesGrid.setPaddingRelative(
+            0,
+            binding.directoriesGrid.paddingTop,
+            0,
+            binding.directoriesGrid.paddingBottom
+        )
         layoutManager.spanCount = 1
         layoutManager.orientation = RecyclerView.VERTICAL
         binding.directoriesRefreshLayout.layoutParams = RelativeLayout.LayoutParams(
@@ -1507,6 +1606,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                 } else {
                     mCurrentPathPrefix = path
                     mOpenedSubfolders.add(path)
+                    refreshMenuItems()
                     setupAdapter(mDirs, "")
                 }
             }.apply {

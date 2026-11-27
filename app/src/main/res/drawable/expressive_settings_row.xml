@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/expressive_ripple">
+    <item>
+        <selector>
+            <item android:state_selected="true" android:drawable="@drawable/expressive_settings_row_selected" />
+            <item android:drawable="@drawable/expressive_settings_row_default" />
+        </selector>
+    </item>
+</ripple>

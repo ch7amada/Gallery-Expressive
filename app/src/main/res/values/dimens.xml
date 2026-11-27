@@ -29,4 +29,6 @@
     <dimen name="sample_thumbnail_size">180dp</dimen>
     <dimen name="directory_picker_dialog_min_height">180dp</dimen>
     <dimen name="smaller_icon_size">36dp</dimen>
+    <dimen name="browse_feature_min_height">142dp</dimen>
+    <dimen name="browse_grid_edge_padding">8dp</dimen>
 </resources>

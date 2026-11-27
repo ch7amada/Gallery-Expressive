@@ -5,12 +5,24 @@
     android:id="@+id/bottom_editor_actions_wrapper"
     android:layout_width="match_parent"
     android:layout_height="@dimen/bottom_actions_height"
-    android:layout_alignParentBottom="true">
+    android:layout_marginStart="12dp"
+    android:layout_marginEnd="12dp"
+    android:layout_marginBottom="8dp">
+
+    <View
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@drawable/expressive_media_floating_surface"
+        android:importantForAccessibility="no"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
     <ImageView
         android:id="@+id/bottom_rotate"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/rotate"
         android:padding="@dimen/normal_margin"
@@ -23,8 +35,8 @@
 
     <ImageView
         android:id="@+id/bottom_resize"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/resize"
         android:padding="@dimen/normal_margin"
@@ -37,9 +49,9 @@
 
     <ImageView
         android:id="@+id/bottom_aspect_ratio"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:background="?attr/selectableItemBackgroundBorderless"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@drawable/expressive_editor_action_background"
         android:contentDescription="@string/crop"
         android:padding="@dimen/normal_margin"
         android:src="@drawable/ic_aspect_ratio_vector"
@@ -51,8 +63,8 @@
 
     <ImageView
         android:id="@+id/bottom_flip_horizontally"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/flip_horizontally"
         android:padding="@dimen/normal_margin"
@@ -65,8 +77,8 @@
 
     <ImageView
         android:id="@+id/bottom_flip_vertically"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/flip_vertically"
         android:padding="@dimen/normal_margin"

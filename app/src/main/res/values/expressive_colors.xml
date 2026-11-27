@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="expressive_canvas">#F7F1FF</color>
+    <color name="expressive_ink">#241331</color>
+    <color name="expressive_lead">#E2C5FF</color>
+    <color name="expressive_strong">#512777</color>
+    <color name="expressive_supporting">#D9F0C7</color>
+    <color name="expressive_mode_unselected_ink">#FFFFFF</color>
+    <color name="expressive_action_ink">#241A2B</color>
+    <color name="expressive_mode_surface">#512777</color>
+    <color name="expressive_ripple">#33512777</color>
+    <color name="expressive_mode_fallback">#E2BEFF</color>
+</resources>

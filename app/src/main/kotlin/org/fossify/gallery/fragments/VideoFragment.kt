@@ -369,6 +369,7 @@ class VideoFragment : ViewPagerFragment(), TextureView.SurfaceTextureListener,
         mConfig =
             requireContext().config      // make sure we get a new config, in case the user changed something in the app settings
         requireActivity().updateTextColors(binding.videoHolder)
+        mPlayPauseButton.setColorFilter(requireContext().getColor(R.color.expressive_action_ink))
         val allowVideoGestures = mConfig.allowVideoGestures
         mTextureView.beGoneIf(mConfig.gestureVideoPlayer || mIsPanorama)
         binding.videoSurfaceFrame.beGoneIf(mTextureView.isGone())
@@ -819,6 +820,7 @@ class VideoFragment : ViewPagerFragment(), TextureView.SurfaceTextureListener,
         if (!wasEnded || !mConfig.loopVideos) {
             mPlayPauseButton.setImageResource(org.fossify.commons.R.drawable.ic_pause_outline_vector)
         }
+        mPlayPauseButton.contentDescription = getString(R.string.pause_video)
 
         if (!mWasVideoStarted) {
             binding.videoPlayOutline.beGone()
@@ -848,6 +850,7 @@ class VideoFragment : ViewPagerFragment(), TextureView.SurfaceTextureListener,
         }
 
         mPlayPauseButton.setImageResource(org.fossify.commons.R.drawable.ic_play_outline_vector)
+        mPlayPauseButton.contentDescription = getString(R.string.play_video)
         activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         mPositionAtPause = mExoPlayer?.currentPosition ?: 0L
     }

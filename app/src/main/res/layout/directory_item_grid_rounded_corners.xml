@@ -4,10 +4,11 @@
     android:id="@+id/dir_holder"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:layout_margin="@dimen/medium_margin"
+    android:layout_margin="4dp"
+    android:background="@drawable/expressive_folder_surface"
     android:clickable="true"
     android:focusable="true"
-    android:paddingTop="@dimen/medium_margin">
+    android:padding="6dp">
 
     <org.fossify.commons.views.MySquareImageView
         android:id="@+id/dir_thumbnail"

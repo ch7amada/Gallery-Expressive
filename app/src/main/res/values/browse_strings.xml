@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_heading">Folders</string>
+    <string name="browse_all_files">All media</string>
+    <string name="browse_folders">Folders</string>
+    <string name="browse_media_all">All media</string>
+</resources>

@@ -2,12 +2,16 @@ package org.fossify.gallery.activities
 
 import android.app.WallpaperManager
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.view.ViewGroup
 import android.widget.RelativeLayout
+import androidx.core.graphics.ColorUtils
 import androidx.core.net.toUri
+import androidx.core.view.doOnLayout
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
@@ -22,12 +26,15 @@ import org.fossify.commons.extensions.beGone
 import org.fossify.commons.extensions.beVisible
 import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.deleteFiles
+import org.fossify.commons.extensions.ensureBasePadding
 import org.fossify.commons.extensions.getDoesFilePathExist
 import org.fossify.commons.extensions.getFilenameFromPath
 import org.fossify.commons.extensions.getIsPathDirectory
 import org.fossify.commons.extensions.getLatestMediaByDateId
 import org.fossify.commons.extensions.getLatestMediaId
 import org.fossify.commons.extensions.getProperPrimaryColor
+import org.fossify.commons.extensions.getProperBackgroundColor
+import org.fossify.commons.extensions.getContrastColor
 import org.fossify.commons.extensions.getProperTextColor
 import org.fossify.commons.extensions.getTimeFormat
 import org.fossify.commons.extensions.handleHiddenFolderPasswordProtection
@@ -38,6 +45,7 @@ import org.fossify.commons.extensions.isGone
 import org.fossify.commons.extensions.isMediaFile
 import org.fossify.commons.extensions.isVideoFast
 import org.fossify.commons.extensions.isVisible
+import org.fossify.commons.extensions.isDynamicTheme
 import org.fossify.commons.extensions.recycleBinPath
 import org.fossify.commons.extensions.showErrorToast
 import org.fossify.commons.extensions.toast
@@ -131,6 +139,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private var mLastSearchedText = ""
     private var mLatestMediaId = 0L
     private var mLatestMediaDateId = 0L
+    private var mMediaGridBaseBottomPadding = 0
     private var mLastMediaHandler = Handler()
     private var mTempShowHiddenHandler = Handler()
     private var mCurrAsyncTask: GetMediaAsynctask? = null
@@ -175,10 +184,17 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         setupOptionsMenu()
         refreshMenuItems()
         storeStateVariables()
+        mMediaGridBaseBottomPadding = binding.mediaGrid.ensureBasePadding()[3]
         setupEdgeToEdge(
             padTopSystem = listOf(binding.mediaMenu),
-            padBottomImeAndSystem = listOf(binding.mediaGrid)
+            padBottomImeAndSystem = listOf(binding.mediaGrid, binding.mediaModeInsetWrapper)
         )
+        binding.mediaModeSwitch.setOnCheckedChangeListener { _, checkedId ->
+            if (checkedId == R.id.media_folders_mode) switchToFolderView()
+        }
+
+        binding.mediaMenu.onSearchOpenListener = { refreshMenuItems() }
+        binding.mediaMenu.onSearchClosedListener = { refreshMenuItems() }
 
         if (mShowAll) {
             registerFileUpdateListener()
@@ -199,6 +215,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     override fun onResume() {
         super.onResume()
         updateMenuColors()
+        updateBrowseHeader()
         if (mStoredAnimateGifs != config.animateGifs) {
             getMediaAdapter()?.updateAnimateGifs(config.animateGifs)
         }
@@ -329,6 +346,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     }
 
     private fun refreshMenuItems() {
+        val showModeSwitch = updateBrowseModeSwitch()
         val isDefaultFolder = !config.defaultFolder.isEmpty()
                 && File(config.defaultFolder).compareTo(File(mPath)) == 0
 
@@ -339,7 +357,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             findItem(R.id.empty_disable_recycle_bin).isVisible = mPath == RECYCLE_BIN
             findItem(R.id.restore_all_files).isVisible = mPath == RECYCLE_BIN
 
-            findItem(R.id.folder_view).isVisible = mShowAll
+            findItem(R.id.folder_view).isVisible = mShowAll && !showModeSwitch
             findItem(R.id.open_camera).isVisible = mShowAll
             findItem(R.id.about).isVisible = mShowAll
             findItem(R.id.create_new_folder).isVisible =
@@ -416,6 +434,86 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         binding.mediaMenu.updateColors()
     }
 
+    private fun updateBrowseHeader() {
+        binding.mediaCoordinator.setBackgroundColor(getProperBackgroundColor())
+        binding.mediaHeading.text = if (mShowAll || mPath.isEmpty()) {
+            getString(R.string.browse_media_all)
+        } else {
+            getDirectoryName()
+        }
+        val leadColor = if (isDynamicTheme()) {
+            getColor(R.color.expressive_lead)
+        } else {
+            ColorUtils.blendARGB(getProperBackgroundColor(), getProperPrimaryColor(), 0.14f)
+        }
+        binding.mediaFeature.backgroundTintList = ColorStateList.valueOf(leadColor)
+        binding.mediaHeading.setTextColor(leadColor.getContrastColor())
+        val selectedModeColor = ColorUtils.setAlphaComponent(
+            getProperPrimaryColor().takeIf { ColorUtils.calculateContrast(it, getColor(R.color.expressive_mode_surface)) >= 3.0 }
+                ?: getColor(R.color.expressive_mode_fallback),
+            255
+        )
+        val modeBackground = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(
+                selectedModeColor,
+                android.graphics.Color.TRANSPARENT
+            )
+        )
+        val modeText = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(
+                if (ColorUtils.calculateContrast(Color.BLACK, selectedModeColor) >= 4.5) Color.BLACK else Color.WHITE,
+                getColor(R.color.expressive_mode_unselected_ink)
+            )
+        )
+        binding.mediaFoldersMode.backgroundTintList = modeBackground
+        binding.mediaAllMode.backgroundTintList = modeBackground
+        binding.mediaFoldersMode.setTextColor(modeText)
+        binding.mediaAllMode.setTextColor(modeText)
+        if (isBrowseModeSwitchAvailable()) binding.mediaModeSwitch.check(R.id.media_all_mode)
+    }
+
+    private fun isBrowseModeSwitchAvailable() =
+        mShowAll && mPath.isEmpty() && !mIsGetImageIntent && !mIsGetVideoIntent && !mIsGetAnyIntent &&
+            !isSetWallpaperIntent() && !config.temporarilyShowHidden && !config.temporarilyShowExcluded &&
+            !binding.mediaMenu.isSearchOpen
+
+    private fun updateBrowseModeSwitch(): Boolean {
+        val show = isBrowseModeSwitchAvailable()
+        binding.mediaModeInsetWrapper.beVisibleIf(show)
+        binding.mediaModeSwitch.beVisibleIf(show)
+
+        if (show) {
+            binding.mediaModeSwitch.doOnLayout {
+                val margin = (binding.mediaModeSwitch.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+                updateMediaGridBottomClearance(
+                    if (binding.mediaModeSwitch.visibility == android.view.View.VISIBLE) binding.mediaModeSwitch.height + margin else 0
+                )
+            }
+        } else {
+            updateMediaGridBottomClearance(0)
+        }
+        return show
+    }
+
+    private fun updateMediaGridBottomClearance(clearance: Int) {
+        val grid = binding.mediaGrid
+        val basePadding = grid.ensureBasePadding()
+        val nextBaseBottom = mMediaGridBaseBottomPadding + clearance
+        val paddingChange = nextBaseBottom - basePadding[3]
+        if (paddingChange != 0) {
+            // Commons reapplies insets from this base, so include the measured footer clearance here.
+            basePadding[3] = nextBaseBottom
+            grid.setPaddingRelative(
+                grid.paddingStart,
+                grid.paddingTop,
+                grid.paddingEnd,
+                grid.paddingBottom + paddingChange
+            )
+        }
+    }
+
     private fun storeStateVariables() {
         mStoredTextColor = getProperTextColor()
         mStoredPrimaryColor = getProperPrimaryColor()
@@ -461,12 +559,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
 
     private fun tryLoadGallery() {
         requestMediaPermissions {
-            val dirName = when (mPath) {
-                FAVORITES -> getString(org.fossify.commons.R.string.favorites)
-                RECYCLE_BIN -> getString(org.fossify.commons.R.string.recycle_bin)
-                config.OTGPath -> getString(org.fossify.commons.R.string.usb)
-                else -> getHumanizedFilename(mPath)
-            }
+            val dirName = getDirectoryName()
 
             val searchHint = if (mShowAll) {
                 getString(org.fossify.commons.R.string.search_files)
@@ -490,6 +583,13 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             getMedia()
             setupLayoutManager()
         }
+    }
+
+    private fun getDirectoryName() = when (mPath) {
+        FAVORITES -> getString(org.fossify.commons.R.string.favorites)
+        RECYCLE_BIN -> getString(org.fossify.commons.R.string.recycle_bin)
+        config.OTGPath -> getString(org.fossify.commons.R.string.usb)
+        else -> getHumanizedFilename(mPath)
     }
 
     private fun getMediaAdapter() = binding.mediaGrid.adapter as? MediaAdapter
@@ -786,6 +886,9 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         } else {
             setupListLayoutManager()
         }
+
+        (binding.mediaRefreshLayout.layoutParams as RelativeLayout.LayoutParams)
+            .addRule(RelativeLayout.BELOW, R.id.media_feature)
     }
 
     private fun setupGridLayoutManager() {

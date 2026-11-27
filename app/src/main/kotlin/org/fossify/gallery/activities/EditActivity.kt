@@ -665,22 +665,22 @@ class EditActivity : BaseCropActivity() {
             loadDrawCanvas()
         }
 
-        arrayOf(
-            binding.bottomEditorPrimaryActions.bottomPrimaryFilter,
-            binding.bottomEditorPrimaryActions.bottomPrimaryCropRotate,
-            binding.bottomEditorPrimaryActions.bottomPrimaryDraw
-        ).forEach {
-            it.applyColorFilter(Color.WHITE)
-        }
-
-        val currentPrimaryActionButton = when (currPrimaryAction) {
+        val primaryActionButton = when (currPrimaryAction) {
             PRIMARY_ACTION_FILTER -> binding.bottomEditorPrimaryActions.bottomPrimaryFilter
             PRIMARY_ACTION_CROP_ROTATE -> binding.bottomEditorPrimaryActions.bottomPrimaryCropRotate
             PRIMARY_ACTION_DRAW -> binding.bottomEditorPrimaryActions.bottomPrimaryDraw
             else -> null
         }
 
-        currentPrimaryActionButton?.applyColorFilter(getProperPrimaryColor())
+        arrayOf(
+            binding.bottomEditorPrimaryActions.bottomPrimaryFilter,
+            binding.bottomEditorPrimaryActions.bottomPrimaryCropRotate,
+            binding.bottomEditorPrimaryActions.bottomPrimaryDraw
+        ).forEach {
+            val selected = it == primaryActionButton
+            it.isSelected = selected
+            it.applyColorFilter(if (selected) getColor(R.color.expressive_action_ink) else Color.WHITE)
+        }
         binding.bottomEditorFilterActions.root.beVisibleIf(currPrimaryAction == PRIMARY_ACTION_FILTER)
         binding.bottomEditorCropRotateActions.root.beVisibleIf(currPrimaryAction == PRIMARY_ACTION_CROP_ROTATE)
         binding.bottomEditorDrawActions.root.beVisibleIf(currPrimaryAction == PRIMARY_ACTION_DRAW)
@@ -778,15 +778,13 @@ class EditActivity : BaseCropActivity() {
     }
 
     private fun updateAspectRatioButtons() {
-        arrayOf(
+        val buttons = arrayOf(
             binding.bottomAspectRatios.bottomAspectRatioFree,
             binding.bottomAspectRatios.bottomAspectRatioOneOne,
             binding.bottomAspectRatios.bottomAspectRatioFourThree,
             binding.bottomAspectRatios.bottomAspectRatioSixteenNine,
             binding.bottomAspectRatios.bottomAspectRatioOther,
-        ).forEach {
-            it.setTextColor(Color.WHITE)
-        }
+        )
 
         val currentAspectRatioButton = when (currAspectRatio) {
             ASPECT_RATIO_FREE -> binding.bottomAspectRatios.bottomAspectRatioFree
@@ -796,20 +794,23 @@ class EditActivity : BaseCropActivity() {
             else -> binding.bottomAspectRatios.bottomAspectRatioOther
         }
 
-        currentAspectRatioButton.setTextColor(getProperPrimaryColor())
+        buttons.forEach {
+            val selected = it == currentAspectRatioButton
+            it.isSelected = selected
+            it.setTextColor(if (selected) getColor(R.color.expressive_action_ink) else Color.WHITE)
+        }
     }
 
     private fun updateCropRotateActionButtons() {
-        arrayOf(binding.bottomEditorCropRotateActions.bottomAspectRatio).forEach {
-            it.applyColorFilter(Color.WHITE)
-        }
-
         val primaryActionView = when (currCropRotateAction) {
             CROP_ROTATE_ASPECT_RATIO -> binding.bottomEditorCropRotateActions.bottomAspectRatio
             else -> null
         }
 
-        primaryActionView?.applyColorFilter(getProperPrimaryColor())
+        binding.bottomEditorCropRotateActions.bottomAspectRatio.apply {
+            isSelected = primaryActionView != null
+            applyColorFilter(if (isSelected) getColor(R.color.expressive_action_ink) else Color.WHITE)
+        }
     }
 
     private fun updateDrawColor(color: Int) {

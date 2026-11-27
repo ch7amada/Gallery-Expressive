@@ -10,6 +10,7 @@ import org.fossify.gallery.R
 import org.fossify.gallery.adapters.ManageFoldersAdapter
 import org.fossify.gallery.databinding.ActivityManageFoldersBinding
 import org.fossify.gallery.extensions.config
+import org.fossify.gallery.extensions.updateExpressiveSurfaces
 
 class ExcludedFoldersActivity : SimpleActivity(), RefreshRecyclerViewListener {
 
@@ -18,6 +19,8 @@ class ExcludedFoldersActivity : SimpleActivity(), RefreshRecyclerViewListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
+        binding.manageFoldersCoordinator.setBackgroundColor(getProperBackgroundColor())
+        binding.manageFoldersAppbar.setBackgroundColor(getProperBackgroundColor())
         updateFolders()
         setupOptionsMenu()
         binding.manageFoldersToolbar.title = getString(org.fossify.commons.R.string.excluded_folders)
@@ -41,6 +44,7 @@ class ExcludedFoldersActivity : SimpleActivity(), RefreshRecyclerViewListener {
         binding.manageFoldersPlaceholder.apply {
             beVisibleIf(folders.isEmpty())
             setTextColor(getProperTextColor())
+            updateExpressiveSurfaces()
 
             if (isRPlus() && !isExternalStorageManager()) {
                 placeholderText = placeholderText.substringBefore("\n")

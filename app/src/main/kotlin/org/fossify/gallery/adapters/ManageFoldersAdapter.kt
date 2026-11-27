@@ -5,12 +5,14 @@ import androidx.appcompat.widget.PopupMenu
 import org.fossify.commons.activities.BaseSimpleActivity
 import org.fossify.commons.adapters.MyRecyclerViewAdapter
 import org.fossify.commons.extensions.getPopupMenuTheme
+import org.fossify.commons.extensions.getProperPrimaryColor
 import org.fossify.commons.extensions.getProperTextColor
-import org.fossify.commons.extensions.setupViewBackground
+import org.fossify.commons.extensions.getContrastColor
 import org.fossify.commons.interfaces.RefreshRecyclerViewListener
 import org.fossify.commons.views.MyRecyclerView
 import org.fossify.gallery.databinding.ItemManageFolderBinding
 import org.fossify.gallery.extensions.config
+import org.fossify.gallery.extensions.updateExpressiveSurfaces
 
 class ManageFoldersAdapter(
     activity: BaseSimpleActivity, var folders: ArrayList<String>, val isShowingExcludedFolders: Boolean, val listener: RefreshRecyclerViewListener?,
@@ -63,16 +65,22 @@ class ManageFoldersAdapter(
 
     private fun setupView(view: View, folder: String) {
         ItemManageFolderBinding.bind(view).apply {
-            root.setupViewBackground(activity)
-            manageFolderHolder.isSelected = selectedKeys.contains(folder.hashCode())
+            root.updateExpressiveSurfaces()
+            val isSelected = selectedKeys.contains(folder.hashCode())
+            val textColor = if (isSelected) {
+                activity.getProperPrimaryColor().getContrastColor()
+            } else {
+                activity.getProperTextColor()
+            }
+            manageFolderHolder.isSelected = isSelected
             manageFolderTitle.apply {
                 text = folder
-                setTextColor(context.getProperTextColor())
+                setTextColor(textColor)
             }
 
             overflowMenuIcon.drawable.apply {
                 mutate()
-                setTint(activity.getProperTextColor())
+                setTint(textColor)
             }
 
             overflowMenuIcon.setOnClickListener {

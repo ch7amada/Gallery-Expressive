@@ -5,7 +5,11 @@
     android:id="@+id/bottom_editor_draw_actions_wrapper"
     android:layout_width="match_parent"
     android:layout_height="@dimen/bottom_actions_height"
-    android:layout_alignParentBottom="true">
+    android:layout_marginStart="12dp"
+    android:layout_marginEnd="12dp"
+    android:layout_marginBottom="8dp"
+    android:background="@drawable/expressive_media_floating_surface"
+    android:paddingHorizontal="8dp">
 
     <org.fossify.commons.views.MySeekBar
         android:id="@+id/bottom_draw_width"
