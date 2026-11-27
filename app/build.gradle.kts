@@ -1,7 +1,17 @@
+import com.android.build.api.instrumentation.AsmClassVisitorFactory
+import com.android.build.api.instrumentation.ClassContext
+import com.android.build.api.instrumentation.ClassData
+import com.android.build.api.instrumentation.InstrumentationParameters
+import com.android.build.api.instrumentation.InstrumentationScope
 import com.android.build.api.variant.FilterConfiguration
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.jetbrains.kotlin.konan.properties.Properties
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
 import java.io.FileInputStream
 
 plugins {
@@ -36,7 +46,10 @@ android {
     compileSdk = project.libs.versions.app.build.compileSDKVersion.get().toInt()
 
     defaultConfig {
-        applicationId = project.property("APP_ID").toString()
+        val appId = project.property("APP_ID").toString()
+        applicationId = appId
+        // Commons looks up launcher aliases using the app ID without the debug suffix.
+        manifestPlaceholders["baseApplicationId"] = appId
         minSdk = project.libs.versions.app.build.minimumSDK.get().toInt()
         targetSdk = project.libs.versions.app.build.targetSDK.get().toInt()
         versionName = project.property("VERSION_NAME").toString()
@@ -127,7 +140,7 @@ android {
         )
     }
 
-    namespace = project.property("APP_ID").toString()
+    namespace = "org.fossify.gallery"
 
     lint {
         checkReleaseBuilds = false
@@ -150,8 +163,17 @@ android {
     }
 }
 
-if (abiSplits) {
-    androidComponents {
+androidComponents {
+    onVariants { variant ->
+        variant.instrumentation.transformClassesWith(
+            CommonsPackageVisitor::class.java,
+            InstrumentationScope.ALL,
+        ) { parameters ->
+            parameters.applicationId.set(variant.applicationId)
+        }
+    }
+
+    if (abiSplits) {
         onVariants(selector().withBuildType("release").withFlavor("licensing" to "foss")) { variant ->
             variant.outputs.forEach { output ->
                 val abi = output.filters.find {
@@ -163,6 +185,46 @@ if (abiSplits) {
                     if (output.outputFileName.get().endsWith("-unsigned.apk")) "-unsigned" else ""
                 output.versionCode.set(versionCode)
                 output.outputFileName.set("gallery-$versionCode-foss${abiSuffix}-release${unsignedSuffix}.apk")
+            }
+        }
+    }
+}
+
+interface CommonsPackageParameters : InstrumentationParameters {
+    @get:Input
+    val applicationId: Property<String>
+}
+
+// Commons uses its package prefix for startup branding and storage permission prompts.
+abstract class CommonsPackageVisitor : AsmClassVisitorFactory<CommonsPackageParameters> {
+    override fun isInstrumentable(classData: ClassData) =
+        classData.className == "org.fossify.commons.activities.BaseSimpleActivity"
+
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor {
+        val appId = parameters.get().applicationId.get()
+        return object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
+            override fun visitMethod(
+                access: Int,
+                name: String,
+                descriptor: String,
+                signature: String?,
+                exceptions: Array<out String>?,
+            ): MethodVisitor {
+                val method = super.visitMethod(access, name, descriptor, signature, exceptions)
+                when (name) {
+                    "onCreate",
+                    "handleAndroidSAFDialog",
+                    "handleSAFCreateDocumentDialogSdk30",
+                    "handleSAFDialog",
+                    "handleSAFDialogSdk30" -> Unit
+                    else -> return method
+                }
+
+                return object : MethodVisitor(Opcodes.ASM9, method) {
+                    override fun visitLdcInsn(value: Any?) {
+                        super.visitLdcInsn(if (value == "org.fossify" || value == "org.fossify.") appId else value)
+                    }
+                }
             }
         }
     }

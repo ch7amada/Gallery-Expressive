@@ -6,7 +6,11 @@
 
 Gallery Expressive is an unofficial Android fork of [Fossify Gallery](https://github.com/FossifyOrg/Gallery), redesigned with Jetpack Compose and Material 3 Expressive. It works offline and is ad-free.
 
-Requires Android 8.0 or later. Follow [GitHub Releases](https://github.com/ch7amada/Gallery-Expressive/releases) for published builds. To build a debug APK with JDK 21 and Android SDK Platform 37 installed, run `./gradlew :app:assembleFossDebug`. Find the APK in `app/build/outputs/apk/foss/debug/`.
+**[Download the APK from GitHub Releases](https://github.com/ch7amada/Gallery-Expressive/releases/latest)** · Requires Android 8.0 or later.
+
+Download the `.apk` from the release assets and open it on your device. Gallery Expressive uses `io.github.ch7amada.galleryexpressive` and can be installed alongside Fossify Gallery.
+
+To build a debug APK with JDK 21 and Android SDK Platform 37 installed, run `./gradlew :app:assembleFossDebug`. Find the APK in `app/build/outputs/apk/foss/debug/`.
 
 ## Features
 

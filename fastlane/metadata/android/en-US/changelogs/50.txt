@@ -1,4 +1,4 @@
-Changed:
-
-• Updated translations
+Redesigns the gallery with Jetpack Compose and Material 3 Expressive.
+Updates folders, the media grid, the viewer, the editor, and settings.
+Adds Gallery Expressive branding and a separate Android package.
 

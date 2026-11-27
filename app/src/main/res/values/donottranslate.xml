@@ -4,7 +4,7 @@
     <string name="gif">GIF</string>
     <string name="raw">RAW</string>
     <string name="svg">SVG</string>
-    <string name="package_name">org.fossify.gallery</string>
+    <string name="package_name">io.github.ch7amada.galleryexpressive</string>
     <string name="playback_speed_display_text">2x >></string>
     <string name="mute">Mute</string>
 </resources>
