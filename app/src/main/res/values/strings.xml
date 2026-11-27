@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_launcher_name">Gallery</string>
+    <string name="about_description">An unofficial Material 3 Expressive redesign of Fossify Gallery by ch7amada.</string>
+    <string name="about_source">Source code on GitHub</string>
+    <string name="about_releases">GitHub releases</string>
+    <string name="about_upstream">Original Fossify Gallery project</string>
+    <string name="about_license">GNU General Public License v3.0</string>
     <string name="edit">Edit</string>
     <string name="recent_photos">Recent photos</string>
     <string name="recent_camera_photos">Recent camera photos</string>

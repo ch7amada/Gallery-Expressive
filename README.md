@@ -1,39 +1,29 @@
-# Fossify Gallery
+# Gallery Expressive
 
-<img alt="Logo" src="graphics/icon.webp" width="120" />
+**This redesign was made using AI agents.**
 
-<a href='https://play.google.com/store/apps/details?id=org.fossify.gallery'><img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png' height=80/></a> <a href="https://f-droid.org/en/packages/org.fossify.gallery/"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on-en.svg" alt="Get it on F-Droid" height=80/></a> <a href="https://apt.izzysoft.de/fdroid/index/apk/org.fossify.gallery"><img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" alt="Get it on IzzyOnDroid" height=80/></a>
+<img alt="Gallery Expressive app icon" src="graphics/icon.webp" width="120" />
 
-Unleash memories, not personal data. Fossify Gallery is the ultimate photo and video app that's as powerful as it is private. No ads, no unnecessary permissions – just a seamless experience tailored for you.
+Gallery Expressive is an unofficial Android fork of [Fossify Gallery](https://github.com/FossifyOrg/Gallery), redesigned with Jetpack Compose and Material 3 Expressive. It works offline and is ad-free.
 
-**🖼️ PHOTO EDITING AT YOUR FINGERTIPS:**  
-Enhance your photos with our basic yet powerful photo editor. Crop, resize, rotate, flip, draw, and apply stunning filters, all without compromising your privacy. Take control of your memories like never before.
+Requires Android 8.0 or later. Follow [GitHub Releases](https://github.com/ch7amada/Gallery-Expressive/releases) for published builds. To build a debug APK with JDK 21 and Android SDK Platform 37 installed, run `./gradlew :app:assembleFossDebug`. Find the APK in `app/build/outputs/apk/foss/debug/`.
 
-**🌐 PRIVACY FIRST, ALWAYS:**  
-Your privacy matters. Ditch the data-hungry giants. Fossify Gallery puts you in control. Strip away EXIF metadata like GPS coordinates and camera details, keeping your memories yours, and yours alone.
+## Features
 
-**🔒 SUPERIOR SECURITY:**  
-Lock down your memories with pin, pattern, or fingerprint protection. Secure specific photos, videos, or the entire app – you decide who gets access. Peace of mind, guaranteed.
+- **Browse** photos and videos by folder or in one grid. Search, sort, filter, and mark favorites.
+- **Edit** photos with cropping, rotation, resizing, drawing, and filters.
+- **Protect** hidden items or the app with a PIN, pattern, or fingerprint.
+- **Recover** deleted photos and videos from the recycle bin.
+- **Customize** the gallery with light and dark modes, system colors, and curated palettes.
 
-**🔄 RECOVER WITH EASE:**  
-Breathe easy, accidents happen! Fossify Gallery's built-in recycle bin lets you recover deleted photos and videos in seconds. No more lost treasures, just pure relief.
+## Screenshots
 
-**🎨 YOUR GALLERY, YOUR STYLE:**  
-Customize the look, feel, and functionality to match your style. From UI themes to function buttons, Fossify Gallery gives you the creative freedom you crave.
+Captured on the Android emulator from the Gallery Expressive debug build. Sample photos are from Unsplash via [Lorem Picsum](https://picsum.photos/).
 
-**📷 UNIVERSAL FORMAT FREEDOM:**  
-JPEG, JPEG XL, PNG, MP4, MKV, RAW, SVG, GIF, AVIF, videos, and more – we've got your memories covered, in any format you choose. No restrictions, just limitless possibilities.
+| All media | Folders | Photo editor | Settings |
+| --- | --- | --- | --- |
+| ![Photo and video grid](graphics/screenshots/all-media.png) | ![Folder grid](graphics/screenshots/folders.png) | ![Photo editor with editing tools](graphics/screenshots/editor.png) | ![Settings with theme and color palette controls](graphics/screenshots/settings.png) |
 
-**✨ MATERIAL DESIGN WITH DYNAMIC THEMES:**  
-Experience the beauty of intuitive material design with dynamic themes. Want more? Dive into custom themes and make your gallery truly unique.
+## Upstream and license
 
-➡️ Explore more Fossify apps: https://www.fossify.org<br>
-➡️ Open-Source Code: https://www.github.com/FossifyOrg<br>
-➡️ Join the community on Reddit: https://www.reddit.com/r/Fossify<br>
-➡️ Connect on Telegram: https://t.me/Fossify
-
-<div align="center">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_en-US.png" width="30%">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_en-US.png" width="30%">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_en-US.png" width="30%">
-</div>
+The original app is maintained by Fossify. Gallery Expressive is licensed under GPL-3.0. [Fossify Gallery source](https://github.com/FossifyOrg/Gallery) · [License](LICENSE)
