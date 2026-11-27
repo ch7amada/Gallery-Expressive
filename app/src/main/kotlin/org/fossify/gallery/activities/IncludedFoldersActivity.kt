@@ -1,69 +1,48 @@
 package org.fossify.gallery.activities
 
 import android.os.Bundle
-import org.fossify.commons.extensions.beVisibleIf
-import org.fossify.commons.extensions.getProperTextColor
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.fossify.commons.extensions.getProperBackgroundColor
-import org.fossify.commons.extensions.viewBinding
-import org.fossify.commons.helpers.NavigationIcon
 import org.fossify.commons.interfaces.RefreshRecyclerViewListener
 import org.fossify.gallery.R
-import org.fossify.gallery.adapters.ManageFoldersAdapter
-import org.fossify.gallery.databinding.ActivityManageFoldersBinding
 import org.fossify.gallery.extensions.config
-import org.fossify.gallery.extensions.updateExpressiveSurfaces
+import org.fossify.gallery.ui.folders.ManageFoldersScreen
+import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 
 class IncludedFoldersActivity : SimpleActivity(), RefreshRecyclerViewListener {
 
-    private val binding by viewBinding(ActivityManageFoldersBinding::inflate)
+    private var folders by mutableStateOf<List<String>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(binding.root)
-        binding.manageFoldersCoordinator.setBackgroundColor(getProperBackgroundColor())
-        binding.manageFoldersAppbar.setBackgroundColor(getProperBackgroundColor())
         updateFolders()
-        setupOptionsMenu()
-        binding.manageFoldersToolbar.title = getString(R.string.include_folders)
-
-        setupEdgeToEdge(
-            padTopSystem = listOf(binding.manageFoldersAppbar),
-            padBottomSystem = listOf(binding.manageFoldersList)
-        )
-        setupMaterialScrollListener(binding.manageFoldersList, binding.manageFoldersAppbar)
+        setContent {
+            GalleryExpressiveTheme {
+                ManageFoldersScreen(
+                    title = getString(R.string.include_folders),
+                    subtitle = getString(R.string.manage_included_folders),
+                    folders = folders,
+                    emptyTitle = getString(R.string.included_activity_placeholder),
+                    emptyBody = null,
+                    addLabel = getString(R.string.add_folder),
+                    onBack = { finish() },
+                    onAdd = { addFolder() },
+                    onRemove = { path ->
+                        config.removeIncludedFolder(path)
+                        updateFolders()
+                    },
+                )
+            }
+        }
     }
 
-    override fun onResume() {
-        super.onResume()
-        setupTopAppBar(binding.manageFoldersAppbar, NavigationIcon.Arrow)
-    }
+    override fun refreshItems() = updateFolders()
 
     private fun updateFolders() {
-        val folders = ArrayList<String>()
-        config.includedFolders.mapTo(folders) { it }
-        binding.manageFoldersPlaceholder.apply {
-            text = getString(R.string.included_activity_placeholder)
-            beVisibleIf(folders.isEmpty())
-            setTextColor(getProperTextColor())
-            updateExpressiveSurfaces()
-        }
-
-        val adapter = ManageFoldersAdapter(this, folders, false, this, binding.manageFoldersList) {}
-        binding.manageFoldersList.adapter = adapter
-    }
-
-    private fun setupOptionsMenu() {
-        binding.manageFoldersToolbar.setOnMenuItemClickListener { menuItem ->
-            when (menuItem.itemId) {
-                R.id.add_folder -> addFolder()
-                else -> return@setOnMenuItemClickListener false
-            }
-            return@setOnMenuItemClickListener true
-        }
-    }
-
-    override fun refreshItems() {
-        updateFolders()
+        folders = config.includedFolders.toList().sorted()
     }
 
     private fun addFolder() {

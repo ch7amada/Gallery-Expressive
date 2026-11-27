@@ -17,7 +17,34 @@ import java.util.Locale
 
 class Config(context: Context) : BaseConfig(context) {
     companion object {
+        private const val GALLERY_THEME_MODE = "gallery_theme_mode"
+        private const val GALLERY_COLOR_PALETTE = "gallery_color_palette"
+
         fun newInstance(context: Context) = Config(context)
+    }
+
+    var themeMode: GalleryThemeMode
+        get() = prefs.getString(GALLERY_THEME_MODE, null).let { stored ->
+            GalleryThemeMode.entries.firstOrNull { it.name == stored } ?: GalleryThemeMode.System
+        }
+        set(mode) = prefs.edit().putString(GALLERY_THEME_MODE, mode.name).apply()
+
+    var colorPalette: GalleryThemePalette
+        get() = prefs.getString(GALLERY_COLOR_PALETTE, null).let { stored ->
+            GalleryThemePalette.entries.firstOrNull { it.name == stored } ?: GalleryThemePalette.System
+        }
+        set(palette) = prefs.edit().putString(GALLERY_COLOR_PALETTE, palette.name).apply()
+
+    val appearance: GalleryAppearance
+        get() = GalleryAppearance(themeMode, colorPalette)
+
+    fun observeAppearance(onChange: (GalleryAppearance) -> Unit): () -> Unit {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            onChange(appearance)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onChange(appearance)
+        return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
     var directorySorting: Int

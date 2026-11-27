@@ -1,11 +1,14 @@
 package org.fossify.gallery.dialogs
 
 import android.app.Activity
-import androidx.appcompat.app.AlertDialog
-import org.fossify.commons.extensions.beGoneIf
-import org.fossify.commons.extensions.getAlertDialogBuilder
-import org.fossify.commons.extensions.setupDialogStuff
-import org.fossify.gallery.databinding.DialogDeleteWithRememberBinding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import org.fossify.commons.R
 
 class DeleteWithRememberDialog(
     private val activity: Activity,
@@ -13,25 +16,40 @@ class DeleteWithRememberDialog(
     private val showSkipRecycleBinOption: Boolean,
     private val callback: (remember: Boolean, skipRecycleBin: Boolean) -> Unit
 ) {
-
-    private var dialog: AlertDialog? = null
-    private val binding = DialogDeleteWithRememberBinding.inflate(activity.layoutInflater)
-
     init {
-        binding.deleteRememberTitle.text = message
-        binding.skipTheRecycleBinCheckbox.beGoneIf(!showSkipRecycleBinOption)
-        activity.getAlertDialogBuilder()
-            .setPositiveButton(org.fossify.commons.R.string.yes) { dialog, which -> dialogConfirmed() }
-            .setNegativeButton(org.fossify.commons.R.string.no, null)
-            .apply {
-                activity.setupDialogStuff(binding.root, this) { alertDialog ->
-                    dialog = alertDialog
+        activity.showGalleryComposeDialog { dismiss ->
+            var rememberDeletion by remember { mutableStateOf(false) }
+            var skipRecycleBin by remember { mutableStateOf(false) }
+
+            ExpressiveDialog(
+                onDismissRequest = dismiss,
+                confirmText = stringResource(R.string.yes),
+                onConfirm = {
+                    dismiss()
+                    callback(rememberDeletion, skipRecycleBin)
+                },
+                onDismissClick = dismiss,
+            ) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                DialogSection {
+                    DialogCheckRow(
+                        label = stringResource(R.string.do_not_ask_again),
+                        checked = rememberDeletion,
+                        onCheckedChange = { rememberDeletion = it },
+                    )
+                    if (showSkipRecycleBinOption) {
+                        DialogCheckRow(
+                            label = stringResource(R.string.skip_the_recycle_bin),
+                            checked = skipRecycleBin,
+                            onCheckedChange = { skipRecycleBin = it },
+                        )
+                    }
                 }
             }
-    }
-
-    private fun dialogConfirmed() {
-        dialog?.dismiss()
-        callback(binding.deleteRememberCheckbox.isChecked, binding.skipTheRecycleBinCheckbox.isChecked)
+        }
     }
 }

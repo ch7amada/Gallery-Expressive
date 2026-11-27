@@ -5,18 +5,43 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
-import org.fossify.commons.extensions.*
-import org.fossify.commons.views.MySeekBar
-import org.fossify.commons.views.MyTextView
+import org.fossify.commons.extensions.applyColorFilter
+import org.fossify.commons.extensions.getProperBackgroundColor
 import org.fossify.gallery.R
-import org.fossify.gallery.databinding.FragmentPlaybackSpeedBinding
 import org.fossify.gallery.extensions.config
 import org.fossify.gallery.helpers.Config
 import org.fossify.gallery.interfaces.PlaybackSpeedListener
+import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
+import kotlin.math.roundToInt
 
 class PlaybackSpeedFragment : BottomSheetDialogFragment() {
     private val MIN_PLAYBACK_SPEED = 0.25f
@@ -25,7 +50,6 @@ class PlaybackSpeedFragment : BottomSheetDialogFragment() {
     private val HALF_PROGRESS = MAX_PROGRESS / 2
     private val STEP = 0.05f
 
-    private var seekBar: MySeekBar? = null
     private var listener: PlaybackSpeedListener? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,52 +59,117 @@ class PlaybackSpeedFragment : BottomSheetDialogFragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val config = requireContext().config
-        val binding = FragmentPlaybackSpeedBinding.inflate(inflater, container, false)
+        if (config.playbackSpeedProgress == -1) {
+            config.playbackSpeedProgress = HALF_PROGRESS
+        }
+
         val background = ResourcesCompat.getDrawable(resources, org.fossify.commons.R.drawable.bottom_sheet_bg, requireContext().theme)
         (background as LayerDrawable).findDrawableByLayerId(org.fossify.commons.R.id.bottom_sheet_background)
             .applyColorFilter(requireContext().getProperBackgroundColor())
 
-        binding.apply {
-            seekBar = playbackSpeedSeekbar
-            root.setBackgroundDrawable(background)
-            requireContext().updateTextColors(playbackSpeedHolder)
-            playbackSpeedSlow.applyColorFilter(requireContext().getProperTextColor())
-            playbackSpeedFast.applyColorFilter(requireContext().getProperTextColor())
-            playbackSpeedSlow.setOnClickListener { reduceSpeed() }
-            playbackSpeedFast.setOnClickListener { increaseSpeed() }
-            initSeekbar(playbackSpeedSeekbar, playbackSpeedLabel, config)
+        return ComposeView(requireContext()).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setBackgroundDrawable(background)
+            setContent {
+                GalleryExpressiveTheme {
+                    PlaybackSpeedSheet(config)
+                }
+            }
+        }.also {
+            (dialog as? BottomSheetDialog)?.behavior?.state = BottomSheetBehavior.STATE_EXPANDED
         }
-
-        (dialog as? BottomSheetDialog)?.behavior?.state = BottomSheetBehavior.STATE_EXPANDED
-        return binding.root
     }
 
-    private fun initSeekbar(seekbar: MySeekBar, speedLabel: MyTextView, config: Config) {
-        val formattedValue = formatPlaybackSpeed(config.playbackSpeed)
-        speedLabel.text = "${formattedValue}x"
-        seekbar.max = MAX_PROGRESS
+    @Composable
+    private fun PlaybackSpeedSheet(config: Config) {
+        val initialProgress = config.playbackSpeedProgress
+        var progress by remember { mutableIntStateOf(initialProgress) }
+        var speed by remember { mutableStateOf(config.playbackSpeed) }
+        var lastUpdatedProgress by remember { mutableIntStateOf(initialProgress) }
+        var lastUpdatedValue by remember { mutableStateOf(formatPlaybackSpeed(config.playbackSpeed)) }
 
-        val playbackSpeedProgress = config.playbackSpeedProgress
-        if (playbackSpeedProgress == -1) {
-            config.playbackSpeedProgress = HALF_PROGRESS
-        }
-        seekbar.progress = config.playbackSpeedProgress
-
-        var lastUpdatedProgress = config.playbackSpeedProgress
-        var lastUpdatedFormattedValue = formattedValue
-
-        seekbar.onSeekBarChangeListener { progress ->
-            val playbackSpeed = getPlaybackSpeed(progress)
-            if (playbackSpeed.toString() != lastUpdatedFormattedValue) {
-                lastUpdatedProgress = progress
-                lastUpdatedFormattedValue = playbackSpeed.toString()
-                config.playbackSpeed = playbackSpeed
-                config.playbackSpeedProgress = progress
-
-                speedLabel.text = "${formatPlaybackSpeed(playbackSpeed)}x"
-                listener?.updatePlaybackSpeed(playbackSpeed)
+        fun applyProgress(newProgress: Int) {
+            val newSpeed = getPlaybackSpeed(newProgress)
+            if (newSpeed.toString() != lastUpdatedValue) {
+                lastUpdatedProgress = newProgress
+                lastUpdatedValue = newSpeed.toString()
+                config.playbackSpeed = newSpeed
+                config.playbackSpeedProgress = newProgress
+                speed = newSpeed
+                progress = newProgress
+                listener?.updatePlaybackSpeed(newSpeed)
             } else {
-                seekbar.progress = lastUpdatedProgress
+                progress = lastUpdatedProgress
+            }
+        }
+
+        fun reduceSpeed() {
+            var currentProgress = progress
+            val currentSpeed = config.playbackSpeed
+            while (currentProgress > 0) {
+                val newSpeed = getPlaybackSpeed(--currentProgress)
+                if (newSpeed != currentSpeed) {
+                    applyProgress(currentProgress)
+                    break
+                }
+            }
+        }
+
+        fun increaseSpeed() {
+            var currentProgress = progress
+            val currentSpeed = config.playbackSpeed
+            while (currentProgress < MAX_PROGRESS) {
+                val newSpeed = getPlaybackSpeed(++currentProgress)
+                if (newSpeed != currentSpeed) {
+                    applyProgress(currentProgress)
+                    break
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 24.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.playback_speed),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "${formatPlaybackSpeed(speed)}x",
+                style = MaterialTheme.typography.displayMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { reduceSpeed() }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_playback_speed_slow_vector),
+                        contentDescription = stringResource(R.string.speed),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Slider(
+                    value = progress.toFloat(),
+                    onValueChange = { applyProgress(it.roundToInt()) },
+                    valueRange = 0f..MAX_PROGRESS.toFloat(),
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+                IconButton(onClick = { increaseSpeed() }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_playback_speed_vector),
+                        contentDescription = stringResource(R.string.speed),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
     }
@@ -104,30 +193,6 @@ class PlaybackSpeedFragment : BottomSheetDialogFragment() {
         playbackSpeed = Math.min(Math.max(playbackSpeed, MIN_PLAYBACK_SPEED), MAX_PLAYBACK_SPEED)
         val stepMultiplier = 1 / STEP
         return Math.round(playbackSpeed * stepMultiplier) / stepMultiplier
-    }
-
-    private fun reduceSpeed() {
-        var currentProgress = seekBar?.progress ?: return
-        val currentSpeed = requireContext().config.playbackSpeed
-        while (currentProgress > 0) {
-            val newSpeed = getPlaybackSpeed(--currentProgress)
-            if (newSpeed != currentSpeed) {
-                seekBar!!.progress = currentProgress
-                break
-            }
-        }
-    }
-
-    private fun increaseSpeed() {
-        var currentProgress = seekBar?.progress ?: return
-        val currentSpeed = requireContext().config.playbackSpeed
-        while (currentProgress < MAX_PROGRESS) {
-            val newSpeed = getPlaybackSpeed(++currentProgress)
-            if (newSpeed != currentSpeed) {
-                seekBar!!.progress = currentProgress
-                break
-            }
-        }
     }
 
     private fun formatPlaybackSpeed(value: Float) = String.format("%.2f", value)

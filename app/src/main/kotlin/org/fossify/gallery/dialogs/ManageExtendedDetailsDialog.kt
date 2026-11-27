@@ -1,61 +1,66 @@
 package org.fossify.gallery.dialogs
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import org.fossify.commons.activities.BaseSimpleActivity
-import org.fossify.commons.extensions.getAlertDialogBuilder
-import org.fossify.commons.extensions.setupDialogStuff
-import org.fossify.gallery.databinding.DialogManageExtendedDetailsBinding
+import org.fossify.gallery.R
 import org.fossify.gallery.extensions.config
-import org.fossify.gallery.helpers.*
+import org.fossify.gallery.helpers.EXT_CAMERA_MODEL
+import org.fossify.gallery.helpers.EXT_DATE_TAKEN
+import org.fossify.gallery.helpers.EXT_EXIF_PROPERTIES
+import org.fossify.gallery.helpers.EXT_GPS
+import org.fossify.gallery.helpers.EXT_LAST_MODIFIED
+import org.fossify.gallery.helpers.EXT_NAME
+import org.fossify.gallery.helpers.EXT_PATH
+import org.fossify.gallery.helpers.EXT_RESOLUTION
+import org.fossify.gallery.helpers.EXT_SIZE
 
 class ManageExtendedDetailsDialog(val activity: BaseSimpleActivity, val callback: (result: Int) -> Unit) {
-    private val binding = DialogManageExtendedDetailsBinding.inflate(activity.layoutInflater)
-
     init {
-        val details = activity.config.extendedDetails
-        binding.apply {
-            manageExtendedDetailsName.isChecked = details and EXT_NAME != 0
-            manageExtendedDetailsPath.isChecked = details and EXT_PATH != 0
-            manageExtendedDetailsSize.isChecked = details and EXT_SIZE != 0
-            manageExtendedDetailsResolution.isChecked = details and EXT_RESOLUTION != 0
-            manageExtendedDetailsLastModified.isChecked = details and EXT_LAST_MODIFIED != 0
-            manageExtendedDetailsDateTaken.isChecked = details and EXT_DATE_TAKEN != 0
-            manageExtendedDetailsCamera.isChecked = details and EXT_CAMERA_MODEL != 0
-            manageExtendedDetailsExif.isChecked = details and EXT_EXIF_PROPERTIES != 0
-            manageExtendedDetailsGpsCoordinates.isChecked = details and EXT_GPS != 0
-        }
+        val initialDetails = activity.config.extendedDetails
 
-        activity.getAlertDialogBuilder()
-            .setPositiveButton(org.fossify.commons.R.string.ok) { dialog, which -> dialogConfirmed() }
-            .setNegativeButton(org.fossify.commons.R.string.cancel, null)
-            .apply {
-                activity.setupDialogStuff(binding.root, this)
+        activity.showGalleryComposeDialog { dismiss ->
+            var details by remember { mutableIntStateOf(initialDetails) }
+
+            data class Option(val label: Int, val bit: Int)
+
+            val options = listOf(
+                Option(org.fossify.commons.R.string.filename, EXT_NAME),
+                Option(org.fossify.commons.R.string.path, EXT_PATH),
+                Option(org.fossify.commons.R.string.size, EXT_SIZE),
+                Option(org.fossify.commons.R.string.resolution, EXT_RESOLUTION),
+                Option(org.fossify.commons.R.string.last_modified, EXT_LAST_MODIFIED),
+                Option(org.fossify.commons.R.string.date_taken, EXT_DATE_TAKEN),
+                Option(org.fossify.commons.R.string.camera, EXT_CAMERA_MODEL),
+                Option(org.fossify.commons.R.string.exif, EXT_EXIF_PROPERTIES),
+                Option(org.fossify.commons.R.string.gps_coordinates, EXT_GPS),
+            )
+
+            ExpressiveDialog(
+                onDismissRequest = dismiss,
+                title = stringResource(R.string.manage_extended_details),
+                onConfirm = {
+                    activity.config.extendedDetails = details
+                    callback(details)
+                    dismiss()
+                },
+                onDismissClick = dismiss,
+            ) {
+                DialogSection {
+                    options.forEach { option ->
+                        DialogCheckRow(
+                            label = stringResource(option.label),
+                            checked = details and option.bit != 0,
+                            onCheckedChange = { enabled ->
+                                details = if (enabled) details or option.bit else details and option.bit.inv()
+                            },
+                        )
+                    }
+                }
             }
-    }
-
-    private fun dialogConfirmed() {
-        var result = 0
-        binding.apply {
-            if (manageExtendedDetailsName.isChecked)
-                result += EXT_NAME
-            if (manageExtendedDetailsPath.isChecked)
-                result += EXT_PATH
-            if (manageExtendedDetailsSize.isChecked)
-                result += EXT_SIZE
-            if (manageExtendedDetailsResolution.isChecked)
-                result += EXT_RESOLUTION
-            if (manageExtendedDetailsLastModified.isChecked)
-                result += EXT_LAST_MODIFIED
-            if (manageExtendedDetailsDateTaken.isChecked)
-                result += EXT_DATE_TAKEN
-            if (manageExtendedDetailsCamera.isChecked)
-                result += EXT_CAMERA_MODEL
-            if (manageExtendedDetailsExif.isChecked)
-                result += EXT_EXIF_PROPERTIES
-            if (manageExtendedDetailsGpsCoordinates.isChecked)
-                result += EXT_GPS
         }
-
-        activity.config.extendedDetails = result
-        callback(result)
     }
 }

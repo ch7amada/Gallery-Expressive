@@ -1,80 +1,88 @@
 package org.fossify.gallery.dialogs
 
-import androidx.appcompat.app.AlertDialog
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import org.fossify.commons.activities.BaseSimpleActivity
-import org.fossify.commons.extensions.getAlertDialogBuilder
-import org.fossify.commons.extensions.setupDialogStuff
-import org.fossify.gallery.databinding.DialogOtherAspectRatioBinding
+import org.fossify.gallery.R
 
 class OtherAspectRatioDialog(
     val activity: BaseSimpleActivity,
     val lastOtherAspectRatio: Pair<Float, Float>?,
     val callback: (aspectRatio: Pair<Float, Float>) -> Unit
 ) {
-    private var dialog: AlertDialog? = null
-
     init {
-        val binding = DialogOtherAspectRatioBinding.inflate(activity.layoutInflater).apply {
-            otherAspectRatio21.setOnClickListener { ratioPicked(Pair(2f, 1f)) }
-            otherAspectRatio32.setOnClickListener { ratioPicked(Pair(3f, 2f)) }
-            otherAspectRatio43.setOnClickListener { ratioPicked(Pair(4f, 3f)) }
-            otherAspectRatio53.setOnClickListener { ratioPicked(Pair(5f, 3f)) }
-            otherAspectRatio169.setOnClickListener { ratioPicked(Pair(16f, 9f)) }
-            otherAspectRatio199.setOnClickListener { ratioPicked(Pair(19f, 9f)) }
-            otherAspectRatioCustom.setOnClickListener { customRatioPicked() }
-
-            otherAspectRatio12.setOnClickListener { ratioPicked(Pair(1f, 2f)) }
-            otherAspectRatio23.setOnClickListener { ratioPicked(Pair(2f, 3f)) }
-            otherAspectRatio34.setOnClickListener { ratioPicked(Pair(3f, 4f)) }
-            otherAspectRatio35.setOnClickListener { ratioPicked(Pair(3f, 5f)) }
-            otherAspectRatio916.setOnClickListener { ratioPicked(Pair(9f, 16f)) }
-            otherAspectRatio919.setOnClickListener { ratioPicked(Pair(9f, 19f)) }
-
-            val radio1SelectedItemId = when (lastOtherAspectRatio) {
-                Pair(2f, 1f) -> otherAspectRatio21.id
-                Pair(3f, 2f) -> otherAspectRatio32.id
-                Pair(4f, 3f) -> otherAspectRatio43.id
-                Pair(5f, 3f) -> otherAspectRatio53.id
-                Pair(16f, 9f) -> otherAspectRatio169.id
-                Pair(19f, 9f) -> otherAspectRatio199.id
-                else -> 0
+        activity.showGalleryComposeDialog { dismiss ->
+            val knownRatios = remember {
+                listOf(
+                    Pair(2f, 1f), Pair(3f, 2f), Pair(4f, 3f), Pair(5f, 3f), Pair(16f, 9f), Pair(19f, 9f),
+                    Pair(1f, 2f), Pair(2f, 3f), Pair(3f, 4f), Pair(3f, 5f), Pair(9f, 16f), Pair(9f, 19f),
+                )
             }
-            otherAspectRatioDialogRadio1.check(radio1SelectedItemId)
+            val initial = lastOtherAspectRatio?.takeIf { it in knownRatios }
 
-            val radio2SelectedItemId = when (lastOtherAspectRatio) {
-                Pair(1f, 2f) -> otherAspectRatio12.id
-                Pair(2f, 3f) -> otherAspectRatio23.id
-                Pair(3f, 4f) -> otherAspectRatio34.id
-                Pair(3f, 5f) -> otherAspectRatio35.id
-                Pair(9f, 16f) -> otherAspectRatio916.id
-                Pair(9f, 19f) -> otherAspectRatio919.id
-                else -> 0
+            fun choose(pair: Pair<Float, Float>) {
+                callback(pair)
+                dismiss()
             }
-            otherAspectRatioDialogRadio2.check(radio2SelectedItemId)
 
-            if (radio1SelectedItemId == 0 && radio2SelectedItemId == 0) {
-                otherAspectRatioDialogRadio1.check(otherAspectRatioCustom.id)
-            }
-        }
-
-        activity.getAlertDialogBuilder()
-            .setNegativeButton(org.fossify.commons.R.string.cancel, null)
-            .apply {
-                activity.setupDialogStuff(binding.root, this) { alertDialog ->
-                    dialog = alertDialog
+            ExpressiveDialog(
+                onDismissRequest = dismiss,
+                title = stringResource(R.string.other_aspect_ratio),
+                onDismissClick = dismiss,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                            DialogRadioRow("2:1", initial == Pair(2f, 1f)) { choose(Pair(2f, 1f)) }
+                            DialogRadioRow("3:2", initial == Pair(3f, 2f)) { choose(Pair(3f, 2f)) }
+                            DialogRadioRow("4:3", initial == Pair(4f, 3f)) { choose(Pair(4f, 3f)) }
+                            DialogRadioRow("5:3", initial == Pair(5f, 3f)) { choose(Pair(5f, 3f)) }
+                            DialogRadioRow("16:9", initial == Pair(16f, 9f)) { choose(Pair(16f, 9f)) }
+                            DialogRadioRow("19:9", initial == Pair(19f, 9f)) { choose(Pair(19f, 9f)) }
+                            DialogRadioRow(
+                                label = stringResource(org.fossify.commons.R.string.custom),
+                                selected = initial == null,
+                                onSelect = {
+                                    CustomAspectRatioDialog(activity, lastOtherAspectRatio) {
+                                        callback(it)
+                                        dismiss()
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                            DialogRadioRow("1:2", initial == Pair(1f, 2f)) { choose(Pair(1f, 2f)) }
+                            DialogRadioRow("2:3", initial == Pair(2f, 3f)) { choose(Pair(2f, 3f)) }
+                            DialogRadioRow("3:4", initial == Pair(3f, 4f)) { choose(Pair(3f, 4f)) }
+                            DialogRadioRow("3:5", initial == Pair(3f, 5f)) { choose(Pair(3f, 5f)) }
+                            DialogRadioRow("9:16", initial == Pair(9f, 16f)) { choose(Pair(9f, 16f)) }
+                            DialogRadioRow("9:19", initial == Pair(9f, 19f)) { choose(Pair(9f, 19f)) }
+                        }
+                    }
                 }
             }
-    }
-
-    private fun customRatioPicked() {
-        CustomAspectRatioDialog(activity, lastOtherAspectRatio) {
-            callback(it)
-            dialog?.dismiss()
         }
-    }
-
-    private fun ratioPicked(pair: Pair<Float, Float>) {
-        callback(pair)
-        dialog?.dismiss()
     }
 }

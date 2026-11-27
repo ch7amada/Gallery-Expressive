@@ -8,6 +8,44 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.text.Html
 import android.view.View
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toDrawable
 import com.google.android.material.appbar.AppBarLayout
 import org.fossify.commons.dialogs.PropertiesDialog
@@ -75,6 +113,7 @@ import org.fossify.gallery.helpers.TYPE_RAWS
 import org.fossify.gallery.helpers.TYPE_SVGS
 import org.fossify.gallery.helpers.TYPE_VIDEOS
 import org.fossify.gallery.models.Medium
+import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 import java.io.File
 
 open class PhotoVideoActivity : BaseViewerActivity(), ViewPagerFragment.FragmentListener {
@@ -88,6 +127,9 @@ open class PhotoVideoActivity : BaseViewerActivity(), ViewPagerFragment.Fragment
     var mIsVideo = false
 
     private val binding by viewBinding(FragmentHolderBinding::inflate)
+    private lateinit var pvHost: android.widget.FrameLayout
+    private var pvRevision by mutableIntStateOf(0)
+    private var pvChromeVisible by mutableStateOf(true)
 
     override val contentHolder: View
         get() = binding.fragmentHolder
@@ -97,10 +139,21 @@ open class PhotoVideoActivity : BaseViewerActivity(), ViewPagerFragment.Fragment
 
     public override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(binding.root)
-        setupEdgeToEdge(
-            padBottomSystem = listOf(binding.bottomActions.bottomActionsWrapper),
+        pvHost = android.widget.FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val placeholder = binding.fragmentPlaceholder
+        (placeholder.parent as? android.view.ViewGroup)?.removeView(placeholder)
+        pvHost.addView(
+            placeholder,
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
         )
+        setContent {
+            GalleryExpressiveTheme {
+                PhotoVideoContent()
+            }
+        }
         if (checkAppSideloading()) {
             return
         }
@@ -119,6 +172,100 @@ open class PhotoVideoActivity : BaseViewerActivity(), ViewPagerFragment.Fragment
         }
     }
 
+    @Composable
+    private fun PhotoVideoContent() {
+        val revision = pvRevision
+        val medium = mMedium
+        val uri = mUri
+        val title = medium?.name ?: uri?.let { getFilenameFromUri(it) } ?: ""
+        Box(Modifier.fillMaxSize().background(ComposeColor.Black)) {
+            AndroidView(modifier = Modifier.fillMaxSize(), factory = { pvHost })
+            if (pvChromeVisible) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 8.dp, end = 8.dp, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { finish() }) {
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.cancel), tint = ComposeColor.White)
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ComposeColor.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    var menuExpanded by androidx.compose.runtime.remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = ComposeColor.White)
+                        }
+                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            val actions = ArrayList<Pair<String, () -> Unit>>()
+                            if (medium?.isImage() == true) {
+                                actions.add(getString(org.fossify.commons.R.string.set_as) to { setAs(uri!!.toString()) })
+                                if (uri?.scheme == "file") {
+                                    actions.add(getString(org.fossify.commons.R.string.edit) to { openEditor(uri.toString()) })
+                                }
+                            }
+                            if (uri?.scheme == "file") {
+                                actions.add(getString(org.fossify.commons.R.string.properties) to { showProperties() })
+                            }
+                            actions.add(getString(org.fossify.commons.R.string.share) to { sharePath(uri!!.toString()) })
+                            actions.add(getString(R.string.show_on_map) to { showFileOnMap(uri!!.toString()) })
+                            actions.add(getString(org.fossify.commons.R.string.open_with) to { openPath(uri!!.toString(), true) })
+                            actions.forEach { (label, action) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                    menuExpanded = false
+                                    action()
+                                })
+                            }
+                        }
+                    }
+                }
+                val visibleBottomActions = if (config.bottomActions) config.visibleBottomActions else 0
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 12.dp),
+                ) {
+                    HorizontalFloatingToolbar(expanded = true) {
+                        if (visibleBottomActions and BOTTOM_ACTION_SHARE != 0) {
+                            IconButton(onClick = { uri?.let { sharePath(it.toString()) } }) {
+                                Icon(Icons.Rounded.Share, contentDescription = getString(org.fossify.commons.R.string.share))
+                            }
+                        }
+                        if (visibleBottomActions and BOTTOM_ACTION_EDIT != 0 && medium?.isImage() == true && uri?.scheme == "file") {
+                            IconButton(onClick = { uri?.let { openEditor(it.toString()) } }) {
+                                Icon(Icons.Rounded.Edit, contentDescription = getString(org.fossify.commons.R.string.edit))
+                            }
+                        }
+                        if (visibleBottomActions and BOTTOM_ACTION_SET_AS != 0 && medium?.isImage() == true) {
+                            IconButton(onClick = { uri?.let { setAs(it.toString()) } }) {
+                                Icon(Icons.Rounded.Wallpaper, contentDescription = getString(org.fossify.commons.R.string.set_as))
+                            }
+                        }
+                        if (visibleBottomActions and BOTTOM_ACTION_SHOW_ON_MAP != 0) {
+                            IconButton(onClick = { uri?.let { showFileOnMap(it.toString()) } }) {
+                                Icon(Icons.Rounded.Place, contentDescription = getString(R.string.show_on_map))
+                            }
+                        }
+                        if (visibleBottomActions and BOTTOM_ACTION_PROPERTIES != 0 && uri?.scheme == "file") {
+                            IconButton(onClick = { showProperties() }) {
+                                Icon(Icons.Rounded.Info, contentDescription = getString(org.fossify.commons.R.string.properties))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         initBottomActionsLayout()
@@ -126,6 +273,7 @@ open class PhotoVideoActivity : BaseViewerActivity(), ViewPagerFragment.Fragment
 
     fun refreshMenuItems() {
         val visibleBottomActions = if (config.bottomActions) config.visibleBottomActions else 0
+        pvRevision++
 
         binding.fragmentViewerToolbar.menu.apply {
             findItem(R.id.menu_set_as).isVisible = mMedium?.isImage() == true && visibleBottomActions and BOTTOM_ACTION_SET_AS == 0
@@ -412,6 +560,7 @@ open class PhotoVideoActivity : BaseViewerActivity(), ViewPagerFragment.Fragment
 
     override fun fragmentClicked() {
         mIsFullScreen = !mIsFullScreen
+        pvChromeVisible = !mIsFullScreen
         if (mIsFullScreen) hideSystemUI() else showSystemUI()
         mFragment?.fullscreenToggled(mIsFullScreen)
 

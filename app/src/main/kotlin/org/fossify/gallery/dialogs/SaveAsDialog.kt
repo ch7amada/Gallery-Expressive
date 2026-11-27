@@ -1,22 +1,31 @@
 package org.fossify.gallery.dialogs
 
-import androidx.appcompat.app.AlertDialog
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.delay
 import org.fossify.commons.activities.BaseSimpleActivity
 import org.fossify.commons.dialogs.FilePickerDialog
-import org.fossify.commons.extensions.getAlertDialogBuilder
 import org.fossify.commons.extensions.getFilenameFromPath
 import org.fossify.commons.extensions.getParentPath
 import org.fossify.commons.extensions.getPicturesDirectoryPath
-import org.fossify.commons.extensions.hideKeyboard
 import org.fossify.commons.extensions.humanizePath
 import org.fossify.commons.extensions.isAValidFilename
 import org.fossify.commons.extensions.isInDownloadDir
 import org.fossify.commons.extensions.isRestrictedWithSAFSdk30
-import org.fossify.commons.extensions.setupDialogStuff
-import org.fossify.commons.extensions.showKeyboard
 import org.fossify.commons.extensions.toast
-import org.fossify.commons.extensions.value
-import org.fossify.gallery.databinding.DialogSaveAsBinding
 import org.fossify.gallery.extensions.ensureWritablePath
 
 class SaveAsDialog(
@@ -26,96 +35,117 @@ class SaveAsDialog(
     val cancelCallback: (() -> Unit)? = null,
     val callback: (savePath: String) -> Unit
 ) {
-    private val binding = DialogSaveAsBinding.inflate(activity.layoutInflater)
-    private var realPath = path.getParentPath().run {
-        if (activity.isRestrictedWithSAFSdk30(this) && !activity.isInDownloadDir(this)) {
-            activity.getPicturesDirectoryPath(this)
-        } else {
-            this
-        }
-    }
-
     init {
-        binding.apply {
-            folderValue.setText("${activity.humanizePath(realPath).trimEnd('/')}/")
+        val initialRealPath = path.getParentPath().run {
+            if (activity.isRestrictedWithSAFSdk30(this) && !activity.isInDownloadDir(this)) {
+                activity.getPicturesDirectoryPath(this)
+            } else {
+                this
+            }
+        }
 
+        activity.showGalleryComposeDialog { dismiss ->
+            val keyboard = LocalSoftwareKeyboardController.current
+            var realPath by remember { mutableStateOf(initialRealPath) }
+            var folderText by remember {
+                mutableStateOf("${activity.humanizePath(initialRealPath).trimEnd('/')}/")
+            }
             val fullName = path.getFilenameFromPath()
             val dotAt = fullName.lastIndexOf(".")
-            var name = fullName
-
-            if (dotAt > 0) {
-                name = fullName.substring(0, dotAt)
-                val extension = fullName.substring(dotAt + 1)
-                extensionValue.setText(extension)
-            }
-
-            if (appendFilename) {
-                name += "_1"
-            }
-
-            filenameValue.setText(name)
-            folderValue.setOnClickListener {
-                activity.hideKeyboard(folderValue)
-                FilePickerDialog(
-                    activity = activity,
-                    currPath = realPath,
-                    pickFile = false,
-                    showHidden = false,
-                    showFAB = true,
-                    canAddShowHiddenButton = true
-                ) {
-                    folderValue.setText(activity.humanizePath(it))
-                    realPath = it
-                }
-            }
-        }
-
-        activity.getAlertDialogBuilder()
-            .setPositiveButton(org.fossify.commons.R.string.ok, null)
-            .setNegativeButton(org.fossify.commons.R.string.cancel) { dialog, which -> cancelCallback?.invoke() }
-            .setOnCancelListener { cancelCallback?.invoke() }
-            .apply {
-                activity.setupDialogStuff(
-                    view = binding.root,
-                    dialog = this,
-                    titleId = org.fossify.commons.R.string.save_as
-                ) { alertDialog ->
-                    alertDialog.showKeyboard(binding.filenameValue)
-                    alertDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        validateAndConfirmPath(alertDialog::dismiss)
+            var filename by remember {
+                mutableStateOf(
+                    (if (dotAt > 0) fullName.substring(0, dotAt) else fullName).let {
+                        if (appendFilename) "${it}_1" else it
                     }
-                }
+                )
             }
-    }
+            var extension by remember {
+                mutableStateOf(if (dotAt > 0) fullName.substring(dotAt + 1) else "")
+            }
+            val filenameFocus = remember { FocusRequester() }
 
-    private fun validateAndConfirmPath(dismiss: () -> Unit) {
-        val filename = binding.filenameValue.value
-        val extension = binding.extensionValue.value
+            LaunchedEffect(Unit) {
+                delay(180)
+                filenameFocus.requestFocus()
+            }
 
-        if (filename.isEmpty()) {
-            activity.toast(org.fossify.commons.R.string.filename_cannot_be_empty)
-            return
-        }
+            fun dismissWithCancel() {
+                dismiss()
+                cancelCallback?.invoke()
+            }
 
-        if (extension.isEmpty()) {
-            activity.toast(org.fossify.commons.R.string.extension_cannot_be_empty)
-            return
-        }
-
-        val newFilename = "$filename.$extension"
-        val newPath = "${realPath.trimEnd('/')}/$newFilename"
-        if (!newFilename.isAValidFilename()) {
-            activity.toast(org.fossify.commons.R.string.filename_invalid_characters)
-            return
-        }
-
-        activity.ensureWritablePath(
-            targetPath = newPath,
-            confirmOverwrite = true,
-            onCancel = cancelCallback
-        ) {
-            callback(newPath)
-            dismiss()
+            ExpressiveDialog(
+                onDismissRequest = ::dismissWithCancel,
+                title = stringResource(org.fossify.commons.R.string.save_as),
+                onConfirm = {
+                    if (filename.isEmpty()) {
+                        activity.toast(org.fossify.commons.R.string.filename_cannot_be_empty)
+                    } else if (extension.isEmpty()) {
+                        activity.toast(org.fossify.commons.R.string.extension_cannot_be_empty)
+                    } else {
+                        val newFilename = "$filename.$extension"
+                        val newPath = "${realPath.trimEnd('/')}/$newFilename"
+                        if (!newFilename.isAValidFilename()) {
+                            activity.toast(org.fossify.commons.R.string.filename_invalid_characters)
+                        } else {
+                            activity.ensureWritablePath(
+                                targetPath = newPath,
+                                confirmOverwrite = true,
+                                onCancel = cancelCallback
+                            ) {
+                                callback(newPath)
+                                dismiss()
+                            }
+                        }
+                    }
+                },
+                onDismissClick = ::dismissWithCancel,
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = folderText,
+                        onValueChange = {},
+                        readOnly = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(org.fossify.commons.R.string.path)) },
+                        singleLine = true,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable {
+                                keyboard?.hide()
+                                FilePickerDialog(
+                                    activity = activity,
+                                    currPath = realPath,
+                                    pickFile = false,
+                                    showHidden = false,
+                                    showFAB = true,
+                                    canAddShowHiddenButton = true
+                                ) {
+                                    folderText = activity.humanizePath(it)
+                                    realPath = it
+                                }
+                            }
+                    )
+                }
+                OutlinedTextField(
+                    value = filename,
+                    onValueChange = { filename = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(filenameFocus),
+                    label = { Text(stringResource(org.fossify.commons.R.string.filename)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = extension,
+                    onValueChange = { extension = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(org.fossify.commons.R.string.extension)) },
+                    singleLine = true,
+                )
+            }
         }
     }
 }

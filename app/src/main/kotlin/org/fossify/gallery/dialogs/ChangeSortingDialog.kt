@@ -1,12 +1,13 @@
 package org.fossify.gallery.dialogs
 
 import android.content.DialogInterface
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import org.fossify.commons.activities.BaseSimpleActivity
-import org.fossify.commons.extensions.beGoneIf
-import org.fossify.commons.extensions.beVisibleIf
-import org.fossify.commons.extensions.getAlertDialogBuilder
-import org.fossify.commons.extensions.isVisible
-import org.fossify.commons.extensions.setupDialogStuff
 import org.fossify.commons.helpers.SORT_BY_COUNT
 import org.fossify.commons.helpers.SORT_BY_CUSTOM
 import org.fossify.commons.helpers.SORT_BY_DATE_MODIFIED
@@ -18,7 +19,6 @@ import org.fossify.commons.helpers.SORT_BY_SIZE
 import org.fossify.commons.helpers.SORT_DESCENDING
 import org.fossify.commons.helpers.SORT_USE_NUMERIC_VALUE
 import org.fossify.gallery.R
-import org.fossify.gallery.databinding.DialogChangeSortingBinding
 import org.fossify.gallery.extensions.config
 import org.fossify.gallery.helpers.SHOW_ALL
 
@@ -33,7 +33,11 @@ class ChangeSortingDialog(
     private var currSorting = 0
     private var config = activity.config
     private var pathToUse = if (!isDirectorySorting && path.isEmpty()) SHOW_ALL else path
-    private val binding: DialogChangeSortingBinding
+
+    private var selectedSort by mutableStateOf(SORT_BY_NAME)
+    private var descending by mutableStateOf(false)
+    private var numericSorting by mutableStateOf(false)
+    private var useForThisFolder by mutableStateOf(false)
 
     init {
         currSorting = if (isDirectorySorting) {
@@ -42,105 +46,100 @@ class ChangeSortingDialog(
             config.getFolderSorting(pathToUse)
         }
 
-        binding = DialogChangeSortingBinding.inflate(activity.layoutInflater).apply {
-            sortingDialogRadioNumberOfItems.beVisibleIf(isDirectorySorting)
-            sortingDialogOrderDivider.beVisibleIf(
-                beVisible = showFolderCheckbox
-                        || (currSorting and SORT_BY_NAME != 0 || currSorting and SORT_BY_PATH != 0)
-            )
-
-            sortingDialogNumericSorting.beVisibleIf(
-                beVisible = showFolderCheckbox
-                        && (currSorting and SORT_BY_NAME != 0 || currSorting and SORT_BY_PATH != 0)
-            )
-
-            sortingDialogNumericSorting.isChecked = currSorting and SORT_USE_NUMERIC_VALUE != 0
-
-            sortingDialogUseForThisFolder.beVisibleIf(showFolderCheckbox)
-            sortingDialogUseForThisFolder.isChecked = config.hasCustomSorting(pathToUse)
-            sortingDialogBottomNote.beVisibleIf(!isDirectorySorting)
-            sortingDialogRadioCustom.beVisibleIf(isDirectorySorting)
+        selectedSort = when {
+            currSorting and SORT_BY_PATH != 0 -> SORT_BY_PATH
+            currSorting and SORT_BY_SIZE != 0 -> SORT_BY_SIZE
+            currSorting and SORT_BY_COUNT != 0 -> SORT_BY_COUNT
+            currSorting and SORT_BY_DATE_MODIFIED != 0 -> SORT_BY_DATE_MODIFIED
+            currSorting and SORT_BY_DATE_TAKEN != 0 -> SORT_BY_DATE_TAKEN
+            currSorting and SORT_BY_RANDOM != 0 -> SORT_BY_RANDOM
+            currSorting and SORT_BY_CUSTOM != 0 -> SORT_BY_CUSTOM
+            else -> SORT_BY_NAME
         }
+        descending = currSorting and SORT_DESCENDING != 0
+        numericSorting = currSorting and SORT_USE_NUMERIC_VALUE != 0
+        useForThisFolder = config.hasCustomSorting(pathToUse)
 
-        activity.getAlertDialogBuilder()
-            .setPositiveButton(org.fossify.commons.R.string.ok, this)
-            .setNegativeButton(org.fossify.commons.R.string.cancel, null)
-            .apply {
-                activity.setupDialogStuff(binding.root, this, org.fossify.commons.R.string.sort_by)
+        activity.showGalleryComposeDialog { dismiss ->
+            val isNameOrPath = selectedSort == SORT_BY_NAME || selectedSort == SORT_BY_PATH
+            val numericVisible = showFolderCheckbox && isNameOrPath
+            val hideSortOrder = selectedSort == SORT_BY_CUSTOM || selectedSort == SORT_BY_RANDOM
+
+            ExpressiveDialog(
+                onDismissRequest = dismiss,
+                title = stringResource(org.fossify.commons.R.string.sort_by),
+                onConfirm = {
+                    commit()
+                    dismiss()
+                },
+                onDismissClick = dismiss,
+            ) {
+                DialogSection {
+                    DialogRadioRow(stringResource(org.fossify.commons.R.string.name), selectedSort == SORT_BY_NAME) { selectedSort = SORT_BY_NAME }
+                    DialogRadioRow(stringResource(org.fossify.commons.R.string.path), selectedSort == SORT_BY_PATH) { selectedSort = SORT_BY_PATH }
+                    DialogRadioRow(stringResource(org.fossify.commons.R.string.size), selectedSort == SORT_BY_SIZE) { selectedSort = SORT_BY_SIZE }
+                    if (isDirectorySorting) {
+                        DialogRadioRow(stringResource(org.fossify.commons.R.string.number_of_items), selectedSort == SORT_BY_COUNT) { selectedSort = SORT_BY_COUNT }
+                    }
+                    DialogRadioRow(stringResource(org.fossify.commons.R.string.last_modified), selectedSort == SORT_BY_DATE_MODIFIED) { selectedSort = SORT_BY_DATE_MODIFIED }
+                    DialogRadioRow(stringResource(org.fossify.commons.R.string.date_taken), selectedSort == SORT_BY_DATE_TAKEN) { selectedSort = SORT_BY_DATE_TAKEN }
+                    DialogRadioRow(stringResource(org.fossify.commons.R.string.random), selectedSort == SORT_BY_RANDOM) { selectedSort = SORT_BY_RANDOM }
+                    if (isDirectorySorting) {
+                        DialogRadioRow(stringResource(org.fossify.commons.R.string.custom), selectedSort == SORT_BY_CUSTOM) { selectedSort = SORT_BY_CUSTOM }
+                    }
+                }
+                if (!hideSortOrder) {
+                    DialogSection {
+                        DialogRadioRow(stringResource(org.fossify.commons.R.string.ascending), !descending) { descending = false }
+                        DialogRadioRow(stringResource(org.fossify.commons.R.string.descending), descending) { descending = true }
+                    }
+                }
+                if (numericVisible || showFolderCheckbox) {
+                    DialogSection {
+                        if (numericVisible) {
+                            DialogCheckRow(
+                                label = stringResource(org.fossify.commons.R.string.sort_numeric_parts),
+                                checked = numericSorting,
+                                onCheckedChange = { numericSorting = it },
+                            )
+                        }
+                        if (showFolderCheckbox) {
+                            DialogCheckRow(
+                                label = stringResource(org.fossify.commons.R.string.use_for_this_folder),
+                                checked = useForThisFolder,
+                                onCheckedChange = { useForThisFolder = it },
+                            )
+                        }
+                    }
+                }
+                if (!isDirectorySorting) {
+                    Text(
+                        text = stringResource(R.string.grouping_and_sorting),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-
-        setupSortRadio()
-        setupOrderRadio()
-    }
-
-    private fun setupSortRadio() {
-        val sortingRadio = binding.sortingDialogRadioSorting
-        sortingRadio.setOnCheckedChangeListener { _, checkedId ->
-            val isSortingByNameOrPath =
-                checkedId == binding.sortingDialogRadioName.id
-                        || checkedId == binding.sortingDialogRadioPath.id
-
-            binding.sortingDialogNumericSorting.beVisibleIf(isSortingByNameOrPath)
-            binding.sortingDialogOrderDivider.beVisibleIf(
-                binding.sortingDialogNumericSorting.isVisible()
-                        || binding.sortingDialogUseForThisFolder.isVisible()
-            )
-
-            val hideSortOrder =
-                checkedId == binding.sortingDialogRadioCustom.id
-                        || checkedId == binding.sortingDialogRadioRandom.id
-
-            binding.sortingDialogRadioOrder.beGoneIf(hideSortOrder)
-            binding.sortingDialogSortingDivider.beGoneIf(hideSortOrder)
         }
-
-        val sortBtn = when {
-            currSorting and SORT_BY_PATH != 0 -> binding.sortingDialogRadioPath
-            currSorting and SORT_BY_SIZE != 0 -> binding.sortingDialogRadioSize
-            currSorting and SORT_BY_COUNT != 0 -> binding.sortingDialogRadioNumberOfItems
-            currSorting and SORT_BY_DATE_MODIFIED != 0 -> binding.sortingDialogRadioLastModified
-            currSorting and SORT_BY_DATE_TAKEN != 0 -> binding.sortingDialogRadioDateTaken
-            currSorting and SORT_BY_RANDOM != 0 -> binding.sortingDialogRadioRandom
-            currSorting and SORT_BY_CUSTOM != 0 -> binding.sortingDialogRadioCustom
-            else -> binding.sortingDialogRadioName
-        }
-        sortBtn.isChecked = true
-    }
-
-    private fun setupOrderRadio() {
-        var orderBtn = binding.sortingDialogRadioAscending
-
-        if (currSorting and SORT_DESCENDING != 0) {
-            orderBtn = binding.sortingDialogRadioDescending
-        }
-        orderBtn.isChecked = true
     }
 
     override fun onClick(dialog: DialogInterface, which: Int) {
-        val sortingRadio = binding.sortingDialogRadioSorting
-        var sorting = when (sortingRadio.checkedRadioButtonId) {
-            R.id.sorting_dialog_radio_name -> SORT_BY_NAME
-            R.id.sorting_dialog_radio_path -> SORT_BY_PATH
-            R.id.sorting_dialog_radio_size -> SORT_BY_SIZE
-            R.id.sorting_dialog_radio_number_of_items -> SORT_BY_COUNT
-            R.id.sorting_dialog_radio_last_modified -> SORT_BY_DATE_MODIFIED
-            R.id.sorting_dialog_radio_random -> SORT_BY_RANDOM
-            R.id.sorting_dialog_radio_custom -> SORT_BY_CUSTOM
-            else -> SORT_BY_DATE_TAKEN
-        }
+        commit()
+    }
 
-        if (binding.sortingDialogRadioOrder.checkedRadioButtonId == R.id.sorting_dialog_radio_descending) {
+    private fun commit() {
+        var sorting = selectedSort
+        if (descending) {
             sorting = sorting or SORT_DESCENDING
         }
-
-        if (binding.sortingDialogNumericSorting.isChecked) {
+        if (numericSorting) {
             sorting = sorting or SORT_USE_NUMERIC_VALUE
         }
 
         if (isDirectorySorting) {
             config.directorySorting = sorting
         } else {
-            if (binding.sortingDialogUseForThisFolder.isChecked) {
+            if (useForThisFolder) {
                 config.saveCustomSorting(pathToUse, sorting)
             } else {
                 config.removeCustomSorting(pathToUse)

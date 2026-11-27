@@ -1,11 +1,18 @@
 package org.fossify.gallery.dialogs
 
-import androidx.appcompat.app.AlertDialog
+import android.view.ViewGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.recyclerview.widget.RecyclerView
 import org.fossify.commons.activities.BaseSimpleActivity
-import org.fossify.commons.extensions.getAlertDialogBuilder
 import org.fossify.commons.extensions.getProperPrimaryColor
-import org.fossify.commons.extensions.setupDialogStuff
 import org.fossify.commons.helpers.VIEW_TYPE_GRID
 import org.fossify.commons.views.MyGridLayoutManager
 import org.fossify.gallery.R
@@ -21,12 +28,12 @@ import org.fossify.gallery.models.ThumbnailItem
 import org.fossify.gallery.models.ThumbnailSection
 
 class PickMediumDialog(val activity: BaseSimpleActivity, val path: String, val callback: (path: String) -> Unit) {
-    private var dialog: AlertDialog? = null
     private var shownMedia = ArrayList<ThumbnailItem>()
     private val binding = DialogMediumPickerBinding.inflate(activity.layoutInflater)
     private val config = activity.config
     private val viewType = config.getFolderViewType(if (config.showAll) SHOW_ALL else path)
     private var isGridViewType = viewType == VIEW_TYPE_GRID
+    private var dismissDialog: (() -> Unit)? = null
 
     init {
         (binding.mediaGrid.layoutManager as MyGridLayoutManager).apply {
@@ -36,15 +43,42 @@ class PickMediumDialog(val activity: BaseSimpleActivity, val path: String, val c
 
         binding.mediaFastscroller.updateColors(activity.getProperPrimaryColor())
 
-        activity.getAlertDialogBuilder()
-            .setPositiveButton(org.fossify.commons.R.string.ok, null)
-            .setNegativeButton(org.fossify.commons.R.string.cancel, null)
-            .setNeutralButton(R.string.other_folder) { dialogInterface, i -> showOtherFolder() }
-            .apply {
-                activity.setupDialogStuff(binding.root, this, org.fossify.commons.R.string.select_photo) { alertDialog ->
-                    dialog = alertDialog
+        activity.showGalleryComposeDialog { dismiss ->
+            dismissDialog = dismiss
+            val gridHeight = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
+
+            ExpressiveDialog(
+                onDismissRequest = dismiss,
+                title = stringResource(org.fossify.commons.R.string.select_photo),
+                confirmText = stringResource(org.fossify.commons.R.string.ok),
+                onConfirm = dismiss,
+                onDismissClick = dismiss,
+                neutralText = stringResource(R.string.other_folder),
+                onNeutral = {
+                    dismiss()
+                    showOtherFolder()
+                },
+                scrollable = false,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(gridHeight),
+                ) {
+                    AndroidView(
+                        factory = {
+                            (binding.mediaFastscroller.parent as? ViewGroup)?.removeView(binding.mediaFastscroller)
+                            binding.mediaFastscroller.layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            binding.mediaFastscroller
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             }
+        }
 
         activity.getCachedMedia(path) {
             val media = it.filter { it is Medium } as ArrayList
@@ -63,7 +97,7 @@ class PickMediumDialog(val activity: BaseSimpleActivity, val path: String, val c
     private fun showOtherFolder() {
         PickDirectoryDialog(activity, path, true, true, false, false) {
             callback(it)
-            dialog?.dismiss()
+            dismissDialog?.invoke()
         }
     }
 
@@ -75,7 +109,7 @@ class PickMediumDialog(val activity: BaseSimpleActivity, val path: String, val c
         val adapter = MediaAdapter(activity, shownMedia.clone() as ArrayList<ThumbnailItem>, null, true, false, path, binding.mediaGrid) {
             if (it is Medium) {
                 callback(it.path)
-                dialog?.dismiss()
+                dismissDialog?.invoke()
             }
         }
 

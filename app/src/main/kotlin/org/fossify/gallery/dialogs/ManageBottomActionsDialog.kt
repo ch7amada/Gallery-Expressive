@@ -1,79 +1,78 @@
 package org.fossify.gallery.dialogs
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import org.fossify.commons.activities.BaseSimpleActivity
-import org.fossify.commons.extensions.getAlertDialogBuilder
-import org.fossify.commons.extensions.setupDialogStuff
-import org.fossify.gallery.databinding.DialogManageBottomActionsBinding
+import org.fossify.gallery.R
 import org.fossify.gallery.extensions.config
-import org.fossify.gallery.helpers.*
+import org.fossify.gallery.helpers.BOTTOM_ACTION_CHANGE_ORIENTATION
+import org.fossify.gallery.helpers.BOTTOM_ACTION_COPY
+import org.fossify.gallery.helpers.BOTTOM_ACTION_DELETE
+import org.fossify.gallery.helpers.BOTTOM_ACTION_EDIT
+import org.fossify.gallery.helpers.BOTTOM_ACTION_MOVE
+import org.fossify.gallery.helpers.BOTTOM_ACTION_PROPERTIES
+import org.fossify.gallery.helpers.BOTTOM_ACTION_RENAME
+import org.fossify.gallery.helpers.BOTTOM_ACTION_RESIZE
+import org.fossify.gallery.helpers.BOTTOM_ACTION_ROTATE
+import org.fossify.gallery.helpers.BOTTOM_ACTION_SET_AS
+import org.fossify.gallery.helpers.BOTTOM_ACTION_SHARE
+import org.fossify.gallery.helpers.BOTTOM_ACTION_SHOW_ON_MAP
+import org.fossify.gallery.helpers.BOTTOM_ACTION_SLIDESHOW
+import org.fossify.gallery.helpers.BOTTOM_ACTION_TOGGLE_FAVORITE
+import org.fossify.gallery.helpers.BOTTOM_ACTION_TOGGLE_VISIBILITY
 
 class ManageBottomActionsDialog(val activity: BaseSimpleActivity, val callback: (result: Int) -> Unit) {
-    private val binding = DialogManageBottomActionsBinding.inflate(activity.layoutInflater)
-
     init {
-        val actions = activity.config.visibleBottomActions
-        binding.apply {
-            manageBottomActionsToggleFavorite.isChecked = actions and BOTTOM_ACTION_TOGGLE_FAVORITE != 0
-            manageBottomActionsEdit.isChecked = actions and BOTTOM_ACTION_EDIT != 0
-            manageBottomActionsShare.isChecked = actions and BOTTOM_ACTION_SHARE != 0
-            manageBottomActionsDelete.isChecked = actions and BOTTOM_ACTION_DELETE != 0
-            manageBottomActionsRotate.isChecked = actions and BOTTOM_ACTION_ROTATE != 0
-            manageBottomActionsProperties.isChecked = actions and BOTTOM_ACTION_PROPERTIES != 0
-            manageBottomActionsChangeOrientation.isChecked = actions and BOTTOM_ACTION_CHANGE_ORIENTATION != 0
-            manageBottomActionsSlideshow.isChecked = actions and BOTTOM_ACTION_SLIDESHOW != 0
-            manageBottomActionsShowOnMap.isChecked = actions and BOTTOM_ACTION_SHOW_ON_MAP != 0
-            manageBottomActionsToggleVisibility.isChecked = actions and BOTTOM_ACTION_TOGGLE_VISIBILITY != 0
-            manageBottomActionsRename.isChecked = actions and BOTTOM_ACTION_RENAME != 0
-            manageBottomActionsSetAs.isChecked = actions and BOTTOM_ACTION_SET_AS != 0
-            manageBottomActionsCopy.isChecked = actions and BOTTOM_ACTION_COPY != 0
-            manageBottomActionsMove.isChecked = actions and BOTTOM_ACTION_MOVE != 0
-            manageBottomActionsResize.isChecked = actions and BOTTOM_ACTION_RESIZE != 0
-        }
+        val initialActions = activity.config.visibleBottomActions
 
-        activity.getAlertDialogBuilder()
-            .setPositiveButton(org.fossify.commons.R.string.ok) { dialog, which -> dialogConfirmed() }
-            .setNegativeButton(org.fossify.commons.R.string.cancel, null)
-            .apply {
-                activity.setupDialogStuff(binding.root, this)
+        activity.showGalleryComposeDialog { dismiss ->
+            var actions by remember { mutableIntStateOf(initialActions) }
+
+            data class Option(val label: Int, val bit: Int)
+
+            val options = listOf(
+                Option(R.string.toggle_favorite, BOTTOM_ACTION_TOGGLE_FAVORITE),
+                Option(R.string.edit, BOTTOM_ACTION_EDIT),
+                Option(org.fossify.commons.R.string.share, BOTTOM_ACTION_SHARE),
+                Option(org.fossify.commons.R.string.delete, BOTTOM_ACTION_DELETE),
+                Option(R.string.rotate, BOTTOM_ACTION_ROTATE),
+                Option(org.fossify.commons.R.string.properties, BOTTOM_ACTION_PROPERTIES),
+                Option(R.string.change_orientation, BOTTOM_ACTION_CHANGE_ORIENTATION),
+                Option(R.string.slideshow, BOTTOM_ACTION_SLIDESHOW),
+                Option(R.string.show_on_map, BOTTOM_ACTION_SHOW_ON_MAP),
+                Option(R.string.toggle_file_visibility, BOTTOM_ACTION_TOGGLE_VISIBILITY),
+                Option(org.fossify.commons.R.string.rename, BOTTOM_ACTION_RENAME),
+                Option(org.fossify.commons.R.string.set_as, BOTTOM_ACTION_SET_AS),
+                Option(org.fossify.commons.R.string.copy, BOTTOM_ACTION_COPY),
+                Option(org.fossify.commons.R.string.move, BOTTOM_ACTION_MOVE),
+                Option(org.fossify.commons.R.string.resize, BOTTOM_ACTION_RESIZE),
+            )
+
+            ExpressiveDialog(
+                onDismissRequest = dismiss,
+                title = stringResource(R.string.manage_bottom_actions),
+                onConfirm = {
+                    activity.config.visibleBottomActions = actions
+                    callback(actions)
+                    dismiss()
+                },
+                onDismissClick = dismiss,
+            ) {
+                DialogSection {
+                    options.forEach { option ->
+                        DialogCheckRow(
+                            label = stringResource(option.label),
+                            checked = actions and option.bit != 0,
+                            onCheckedChange = { enabled ->
+                                actions = if (enabled) actions or option.bit else actions and option.bit.inv()
+                            },
+                        )
+                    }
+                }
             }
-    }
-
-    private fun dialogConfirmed() {
-        var result = 0
-        binding.apply {
-            if (manageBottomActionsToggleFavorite.isChecked)
-                result += BOTTOM_ACTION_TOGGLE_FAVORITE
-            if (manageBottomActionsEdit.isChecked)
-                result += BOTTOM_ACTION_EDIT
-            if (manageBottomActionsShare.isChecked)
-                result += BOTTOM_ACTION_SHARE
-            if (manageBottomActionsDelete.isChecked)
-                result += BOTTOM_ACTION_DELETE
-            if (manageBottomActionsRotate.isChecked)
-                result += BOTTOM_ACTION_ROTATE
-            if (manageBottomActionsProperties.isChecked)
-                result += BOTTOM_ACTION_PROPERTIES
-            if (manageBottomActionsChangeOrientation.isChecked)
-                result += BOTTOM_ACTION_CHANGE_ORIENTATION
-            if (manageBottomActionsSlideshow.isChecked)
-                result += BOTTOM_ACTION_SLIDESHOW
-            if (manageBottomActionsShowOnMap.isChecked)
-                result += BOTTOM_ACTION_SHOW_ON_MAP
-            if (manageBottomActionsToggleVisibility.isChecked)
-                result += BOTTOM_ACTION_TOGGLE_VISIBILITY
-            if (manageBottomActionsRename.isChecked)
-                result += BOTTOM_ACTION_RENAME
-            if (manageBottomActionsSetAs.isChecked)
-                result += BOTTOM_ACTION_SET_AS
-            if (manageBottomActionsCopy.isChecked)
-                result += BOTTOM_ACTION_COPY
-            if (manageBottomActionsMove.isChecked)
-                result += BOTTOM_ACTION_MOVE
-            if (manageBottomActionsResize.isChecked)
-                result += BOTTOM_ACTION_RESIZE
         }
-
-        activity.config.visibleBottomActions = result
-        callback(result)
     }
 }

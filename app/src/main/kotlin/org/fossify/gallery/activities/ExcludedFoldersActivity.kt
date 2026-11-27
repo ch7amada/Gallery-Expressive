@@ -1,74 +1,50 @@
 package org.fossify.gallery.activities
 
 import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.fossify.commons.dialogs.FilePickerDialog
-import org.fossify.commons.extensions.*
-import org.fossify.commons.helpers.NavigationIcon
-import org.fossify.commons.helpers.isRPlus
+import org.fossify.commons.extensions.internalStoragePath
+import org.fossify.commons.extensions.isExternalStorageManager
 import org.fossify.commons.interfaces.RefreshRecyclerViewListener
 import org.fossify.gallery.R
-import org.fossify.gallery.adapters.ManageFoldersAdapter
-import org.fossify.gallery.databinding.ActivityManageFoldersBinding
 import org.fossify.gallery.extensions.config
-import org.fossify.gallery.extensions.updateExpressiveSurfaces
+import org.fossify.gallery.ui.folders.ManageFoldersScreen
+import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 
 class ExcludedFoldersActivity : SimpleActivity(), RefreshRecyclerViewListener {
 
-    private val binding by viewBinding(ActivityManageFoldersBinding::inflate)
+    private var folders by mutableStateOf<List<String>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(binding.root)
-        binding.manageFoldersCoordinator.setBackgroundColor(getProperBackgroundColor())
-        binding.manageFoldersAppbar.setBackgroundColor(getProperBackgroundColor())
         updateFolders()
-        setupOptionsMenu()
-        binding.manageFoldersToolbar.title = getString(org.fossify.commons.R.string.excluded_folders)
-
-        setupEdgeToEdge(
-            padTopSystem = listOf(binding.manageFoldersAppbar),
-            padBottomSystem = listOf(binding.manageFoldersList)
-        )
-        setupMaterialScrollListener(binding.manageFoldersList, binding.manageFoldersAppbar)
+        setContent {
+            GalleryExpressiveTheme {
+                ManageFoldersScreen(
+                    title = getString(org.fossify.commons.R.string.excluded_folders),
+                    subtitle = getString(org.fossify.commons.R.string.manage_excluded_folders),
+                    folders = folders,
+                    emptyTitle = getString(R.string.excluded_activity_placeholder).substringBefore("\n"),
+                    emptyBody = null,
+                    addLabel = getString(R.string.add_folder),
+                    onBack = { finish() },
+                    onAdd = { addFolder() },
+                    onRemove = { path ->
+                        config.removeExcludedFolder(path)
+                        updateFolders()
+                    },
+                )
+            }
+        }
     }
 
-    override fun onResume() {
-        super.onResume()
-        setupTopAppBar(binding.manageFoldersAppbar, NavigationIcon.Arrow)
-    }
+    override fun refreshItems() = updateFolders()
 
     private fun updateFolders() {
-        val folders = ArrayList<String>()
-        config.excludedFolders.mapTo(folders) { it }
-        var placeholderText = getString(R.string.excluded_activity_placeholder)
-        binding.manageFoldersPlaceholder.apply {
-            beVisibleIf(folders.isEmpty())
-            setTextColor(getProperTextColor())
-            updateExpressiveSurfaces()
-
-            if (isRPlus() && !isExternalStorageManager()) {
-                placeholderText = placeholderText.substringBefore("\n")
-            }
-
-            text = placeholderText
-        }
-
-        val adapter = ManageFoldersAdapter(this, folders, true, this, binding.manageFoldersList) {}
-        binding.manageFoldersList.adapter = adapter
-    }
-
-    private fun setupOptionsMenu() {
-        binding.manageFoldersToolbar.setOnMenuItemClickListener { menuItem ->
-            when (menuItem.itemId) {
-                R.id.add_folder -> addFolder()
-                else -> return@setOnMenuItemClickListener false
-            }
-            return@setOnMenuItemClickListener true
-        }
-    }
-
-    override fun refreshItems() {
-        updateFolders()
+        folders = config.excludedFolders.toList().sorted()
     }
 
     private fun addFolder() {

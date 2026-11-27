@@ -1,30 +1,45 @@
 package org.fossify.gallery.dialogs
 
-import android.graphics.Color
-import android.view.inputmethod.EditorInfo
+import android.view.ViewGroup
 import android.widget.Toast
-import androidx.activity.addCallback
-import androidx.appcompat.app.AlertDialog
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.DialogProperties
 import androidx.recyclerview.widget.RecyclerView
 import org.fossify.commons.activities.BaseSimpleActivity
 import org.fossify.commons.dialogs.FilePickerDialog
-import org.fossify.commons.extensions.beGone
-import org.fossify.commons.extensions.beInvisible
-import org.fossify.commons.extensions.beVisibleIf
-import org.fossify.commons.extensions.getAlertDialogBuilder
 import org.fossify.commons.extensions.getDefaultCopyDestinationPath
 import org.fossify.commons.extensions.getProperPrimaryColor
 import org.fossify.commons.extensions.handleHiddenFolderPasswordProtection
 import org.fossify.commons.extensions.handleLockedFolderOpening
-import org.fossify.commons.extensions.hideKeyboard
-import org.fossify.commons.extensions.isGone
 import org.fossify.commons.extensions.isInDownloadDir
 import org.fossify.commons.extensions.isRestrictedWithSAFSdk30
-import org.fossify.commons.extensions.setupDialogStuff
 import org.fossify.commons.extensions.toast
 import org.fossify.commons.helpers.VIEW_TYPE_GRID
 import org.fossify.commons.views.MyGridLayoutManager
-import org.fossify.commons.views.MySearchMenu
 import org.fossify.gallery.R
 import org.fossify.gallery.adapters.DirectoryAdapter
 import org.fossify.gallery.databinding.DialogDirectoryPickerBinding
@@ -45,18 +60,17 @@ class PickDirectoryDialog(
     val isPickingFolderForWidget: Boolean,
     val callback: (path: String) -> Unit
 ) {
-    private var dialog: AlertDialog? = null
     private var shownDirectories = ArrayList<Directory>()
     private var allDirectories = ArrayList<Directory>()
     private var openedSubfolders = arrayListOf("")
     private var binding = DialogDirectoryPickerBinding.inflate(activity.layoutInflater)
     private var isGridViewType = activity.config.viewTypeFolders == VIEW_TYPE_GRID
-    private var showHidden = activity.config.shouldShowHidden
+    private var showHidden by mutableStateOf(activity.config.shouldShowHidden)
     private var currentPathPrefix = ""
     private val config = activity.config
-    private val searchView = binding.folderSearchView
-    private val searchEditText = searchView.binding.topToolbarSearch
-    private val searchBarContainer = searchView.binding.searchBarContainer
+    private var searchQuery by mutableStateOf("")
+    private var isEmpty by mutableStateOf(false)
+    private var dismissDialog: (() -> Unit)? = null
 
     init {
         (binding.directoriesGrid.layoutManager as MyGridLayoutManager).apply {
@@ -66,88 +80,119 @@ class PickDirectoryDialog(
 
         binding.directoriesFastscroller.updateColors(activity.getProperPrimaryColor())
 
-        configureSearchView()
+        activity.showGalleryComposeDialog { dismiss ->
+            dismissDialog = dismiss
+            val gridHeight = (LocalConfiguration.current.screenHeightDp * 0.40f).dp
 
-        val builder = activity.getAlertDialogBuilder()
-            .setPositiveButton(org.fossify.commons.R.string.ok, null)
-            .setNegativeButton(org.fossify.commons.R.string.cancel, null)
+            fun applyBack() {
+                if (searchQuery.isNotEmpty()) {
+                    searchQuery = ""
+                    filterFolderListBySearchQuery("")
+                } else if (activity.config.groupDirectSubfolders) {
+                    if (currentPathPrefix.isEmpty()) {
+                        dismiss()
+                    } else {
+                        if (openedSubfolders.size > 1) {
+                            openedSubfolders.removeAt(openedSubfolders.lastIndex)
+                        }
+                        currentPathPrefix = openedSubfolders.lastOrNull() ?: ""
+                        gotDirectories(allDirectories)
+                    }
+                } else {
+                    dismiss()
+                }
+            }
 
-        if (showOtherFolderButton) {
-            builder.setNeutralButton(R.string.other_folder) { dialogInterface, i -> showOtherFolder() }
-        }
-
-        builder.apply {
-            activity.setupDialogStuff(binding.root, this, org.fossify.commons.R.string.select_destination) { alertDialog ->
-                dialog = alertDialog
-                binding.directoriesShowHidden.beVisibleIf(!context.config.shouldShowHidden)
-                binding.directoriesShowHidden.setOnClickListener {
-                    activity.handleHiddenFolderPasswordProtection {
-                        binding.directoriesShowHidden.beGone()
-                        showHidden = true
-                        fetchDirectories(true)
+            ExpressiveDialog(
+                onDismissRequest = {
+                    applyBack()
+                },
+                title = stringResource(org.fossify.commons.R.string.select_destination),
+                properties = DialogProperties(),
+                confirmText = stringResource(org.fossify.commons.R.string.ok),
+                onConfirm = dismiss,
+                onDismissClick = dismiss,
+                neutralText = if (showOtherFolderButton) stringResource(R.string.other_folder) else null,
+                onNeutral = {
+                    dismiss()
+                    showOtherFolder()
+                },
+                scrollable = false,
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = {
+                        searchQuery = it
+                        filterFolderListBySearchQuery(it)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Search, contentDescription = null)
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = {
+                                searchQuery = ""
+                                filterFolderListBySearchQuery("")
+                            }) {
+                                Icon(Icons.Rounded.Close, contentDescription = null)
+                            }
+                        }
+                    },
+                    placeholder = { Text(stringResource(org.fossify.commons.R.string.search_folders)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                )
+                if (!showHidden) {
+                    TextButton(onClick = {
+                        activity.handleHiddenFolderPasswordProtection {
+                            showHidden = true
+                            fetchDirectories(true)
+                        }
+                    }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Visibility,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                        Text(stringResource(org.fossify.commons.R.string.show_hidden_items))
                     }
                 }
-
-                alertDialog.onBackPressedDispatcher.addCallback(alertDialog) {
-                    if (searchView.isSearchOpen) {
-                        searchView.closeSearch()
-                    } else if (activity.config.groupDirectSubfolders) {
-                        if (currentPathPrefix.isEmpty()) {
-                            isEnabled = false
-                            alertDialog.onBackPressedDispatcher.onBackPressed()
+                if (isEmpty) {
+                    Text(
+                        text = if (searchQuery.isNotEmpty()) {
+                            stringResource(org.fossify.commons.R.string.no_items_found)
                         } else {
-                            openedSubfolders.removeAt(openedSubfolders.lastIndex)
-                            currentPathPrefix = openedSubfolders.last()
-                            gotDirectories(allDirectories)
-                        }
-                    } else {
-                        isEnabled = false
-                        alertDialog.onBackPressedDispatcher.onBackPressed()
-                    }
+                            stringResource(R.string.no_media_with_filters)
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(gridHeight),
+                ) {
+                    AndroidView(
+                        factory = {
+                            (binding.directoriesFastscroller.parent as? ViewGroup)?.removeView(binding.directoriesFastscroller)
+                            binding.directoriesFastscroller.layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            binding.directoriesFastscroller
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             }
         }
 
         fetchDirectories(false)
-    }
-
-    private fun configureSearchView() = with(searchView) {
-        updateHintText(context.getString(org.fossify.commons.R.string.search_folders))
-        searchEditText.imeOptions = EditorInfo.IME_ACTION_DONE
-
-        toggleHideOnScroll(!config.scrollHorizontally)
-        setupMenu()
-        setSearchViewListeners()
-        updateSearchViewUi()
-    }
-
-    private fun MySearchMenu.updateSearchViewUi() {
-        requireToolbar().beInvisible()
-        updateColors()
-        setBackgroundColor(Color.TRANSPARENT)
-        searchBarContainer.setBackgroundColor(Color.TRANSPARENT)
-    }
-
-    private fun MySearchMenu.setSearchViewListeners() {
-        onSearchOpenListener = {
-            updateSearchViewLeftIcon(org.fossify.commons.R.drawable.ic_cross_vector)
-        }
-
-        onSearchClosedListener = {
-            searchEditText.clearFocus()
-            activity.hideKeyboard(searchEditText)
-            updateSearchViewLeftIcon(org.fossify.commons.R.drawable.ic_search_vector)
-        }
-
-        onSearchTextChangedListener = { text ->
-            filterFolderListBySearchQuery(text)
-        }
-    }
-
-    private fun updateSearchViewLeftIcon(iconResId: Int) = with(searchView.binding.topToolbarSearchIcon) {
-        post {
-            setImageResource(iconResId)
-        }
     }
 
     private fun filterFolderListBySearchQuery(query: String) {
@@ -157,28 +202,16 @@ class PickDirectoryDialog(
             dirsToShow = dirsToShow.filter { it.name.contains(query, true) }.toMutableList() as ArrayList
         }
         dirsToShow = activity.getSortedDirectories(dirsToShow)
-        checkPlaceholderVisibility(dirsToShow)
+        isEmpty = dirsToShow.isEmpty()
 
         val filteredFolderListUpdated = adapter?.dirs != dirsToShow
         if (filteredFolderListUpdated) {
             adapter?.updateDirs(dirsToShow)
 
-            binding.directoriesGrid.apply {
-                post {
-                    scrollToPosition(0)
-                }
+            binding.directoriesGrid.post {
+                binding.directoriesGrid.scrollToPosition(0)
             }
         }
-    }
-
-    private fun checkPlaceholderVisibility(dirs: ArrayList<Directory>) = with(binding) {
-        directoriesEmptyPlaceholder.beVisibleIf(dirs.isEmpty())
-
-        if (folderSearchView.isSearchOpen) {
-            directoriesEmptyPlaceholder.text = root.context.getString(org.fossify.commons.R.string.no_items_found)
-        }
-
-        directoriesFastscroller.beVisibleIf(directoriesEmptyPlaceholder.isGone())
     }
 
     private fun fetchDirectories(forceShowHiddenAndExcluded: Boolean) {
@@ -197,7 +230,6 @@ class PickDirectoryDialog(
     }
 
     private fun showOtherFolder() {
-        activity.hideKeyboard(searchEditText)
         FilePickerDialog(
             activity,
             activity.getDefaultCopyDestinationPath(showHidden, sourcePath),
@@ -245,7 +277,7 @@ class PickDirectoryDialog(
                             callback(path)
                         }
                     }
-                    dialog?.dismiss()
+                    dismissDialog?.invoke()
                 }
             } else {
                 currentPathPrefix = path

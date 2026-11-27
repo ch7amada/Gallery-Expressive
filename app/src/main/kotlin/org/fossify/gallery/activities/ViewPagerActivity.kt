@@ -18,7 +18,7 @@ import android.content.pm.ShortcutManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.drawable.Icon
+import android.graphics.drawable.Icon as AndroidIcon
 import android.os.Bundle
 import android.os.Handler
 import android.provider.MediaStore
@@ -28,6 +28,43 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.core.graphics.drawable.toDrawable
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.exifinterface.media.ExifInterface
 import androidx.print.PrintHelper
 import androidx.viewpager.widget.ViewPager
@@ -96,7 +133,6 @@ import org.fossify.gallery.BuildConfig
 import org.fossify.gallery.R
 import org.fossify.gallery.adapters.MyPagerAdapter
 import org.fossify.gallery.asynctasks.GetMediaAsynctask
-import org.fossify.gallery.databinding.ActivityMediumBinding
 import org.fossify.gallery.dialogs.DeleteWithRememberDialog
 import org.fossify.gallery.dialogs.SaveAsDialog
 import org.fossify.gallery.dialogs.SlideshowDialog
@@ -162,6 +198,8 @@ import org.fossify.gallery.helpers.SHOW_ALL
 import org.fossify.gallery.helpers.SHOW_FAVORITES
 import org.fossify.gallery.helpers.SHOW_NEXT_ITEM
 import org.fossify.gallery.helpers.SHOW_PREV_ITEM
+import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
+import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 import org.fossify.gallery.helpers.SHOW_RECYCLE_BIN
 import org.fossify.gallery.helpers.SKIP_AUTHENTICATION
 import org.fossify.gallery.helpers.SLIDESHOW_ANIMATION_FADE
@@ -212,7 +250,11 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     private var mIgnoredPaths = ArrayList<String>()
     private var mOriginalBrightness: Float? = null
 
-    private val binding by viewBinding(ActivityMediumBinding::inflate)
+    private val binding by viewBinding(org.fossify.gallery.databinding.ActivityMediumBinding::inflate)
+    private var chromeVisible by mutableStateOf(true)
+    private var viewerTitle by mutableStateOf("")
+    private var viewerRevision by mutableIntStateOf(0)
+    private lateinit var pagerHost: android.widget.FrameLayout
 
     override val contentHolder: View
         get() = binding.fragmentHolder
@@ -222,12 +264,22 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(binding.root)
-        setupEdgeToEdge(
-            padBottomSystem = listOf(binding.bottomActions.bottomActionsWrapper),
+        pagerHost = android.widget.FrameLayout(this)
+        val pager = binding.viewPager
+        (pager.parent as? android.view.ViewGroup)?.removeView(pager)
+        pagerHost.addView(
+            pager,
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
         )
+        setContent {
+            GalleryExpressiveTheme {
+                ViewerContent()
+            }
+        }
 
-        setupOptionsMenu()
         refreshMenuItems()
 
         window.decorView.setBackgroundColor(getProperBackgroundColor())
@@ -254,8 +306,137 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         setupOrientation()
         refreshMenuItems()
 
-        val filename = getCurrentMedium()?.name ?: mPath.getFilenameFromPath()
-        binding.mediumViewerToolbar.title = filename
+        viewerTitle = getCurrentMedium()?.name ?: mPath.getFilenameFromPath()
+        viewerRevision++
+    }
+
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun ViewerContent() {
+        val revision = viewerRevision
+        val medium = getCurrentMedium()
+        Box(Modifier.fillMaxSize().background(ComposeColor.Black)) {
+            // Specialized renderer surface: the existing pager stays View-based.
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { pagerHost },
+            )
+            if (chromeVisible) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 8.dp, end = 8.dp, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { finish() }) {
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.cancel), tint = ComposeColor.White)
+                    }
+                    Text(
+                        text = viewerTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ComposeColor.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (medium?.isImage() == true) {
+                        IconButton(onClick = { rotateImage(90) }) {
+                            Icon(Icons.Rounded.RotateRight, contentDescription = getString(R.string.rotate), tint = ComposeColor.White)
+                        }
+                    }
+                    ViewerOverflowMenu(medium)
+                }
+                val bottomActions = if (config.bottomActions) config.visibleBottomActions else 0
+                androidx.compose.foundation.layout.Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 12.dp),
+                ) {
+                    HorizontalFloatingToolbar(expanded = true) {
+                        if (medium?.getIsInRecycleBin() == false && bottomActions and BOTTOM_ACTION_TOGGLE_FAVORITE != 0) {
+                            IconButton(onClick = { toggleFavorite(); viewerRevision++ }) {
+                                Icon(
+                                    if (medium.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                    contentDescription = getString(R.string.toggle_favorite),
+                                )
+                            }
+                        }
+                        if (bottomActions and BOTTOM_ACTION_EDIT != 0 && medium?.isSVG() == false) {
+                            IconButton(onClick = { openEditor(getCurrentPath()) }) {
+                                Icon(Icons.Rounded.Edit, contentDescription = getString(R.string.edit))
+                            }
+                        }
+                        if (bottomActions and BOTTOM_ACTION_SHARE != 0) {
+                            IconButton(onClick = { shareMediumPath(getCurrentPath()) }) {
+                                Icon(Icons.Rounded.Share, contentDescription = getString(org.fossify.commons.R.string.share))
+                            }
+                        }
+                        if (bottomActions and BOTTOM_ACTION_DELETE != 0) {
+                            IconButton(onClick = { checkDeleteConfirmation() }) {
+                                Icon(Icons.Rounded.Delete, contentDescription = getString(org.fossify.commons.R.string.delete))
+                            }
+                        }
+                        if (bottomActions and BOTTOM_ACTION_ROTATE != 0 && medium?.isImage() == true) {
+                            IconButton(onClick = { rotateImage(90) }) {
+                                Icon(Icons.Rounded.RotateRight, contentDescription = getString(R.string.rotate))
+                            }
+                        }
+                        if (bottomActions and BOTTOM_ACTION_PROPERTIES != 0) {
+                            IconButton(onClick = { showProperties() }) {
+                                Icon(Icons.Rounded.Info, contentDescription = getString(org.fossify.commons.R.string.properties))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ViewerOverflowMenu(medium: Medium?) {
+        var expanded by androidx.compose.runtime.remember { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { expanded = true }) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = ComposeColor.White)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                val actions = viewerMenuActions(medium)
+                actions.forEach { (label, action) ->
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        onClick = {
+                            expanded = false
+                            action()
+                            viewerRevision++
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun viewerMenuActions(medium: Medium?): List<Pair<String, () -> Unit>> {
+        val actions = ArrayList<Pair<String, () -> Unit>>()
+        actions.add(getString(org.fossify.commons.R.string.set_as) to { setAs(getCurrentPath()) })
+        actions.add(getString(R.string.slideshow) to { initSlideshow() })
+        actions.add(getString(org.fossify.commons.R.string.copy) to { checkMediaManagementAndCopy(true) })
+        actions.add(getString(org.fossify.commons.R.string.move) to { moveFileTo() })
+        actions.add(getString(org.fossify.commons.R.string.open_with) to { openPath(getCurrentPath(), true) })
+        if (medium?.isHidden() == true) {
+            actions.add(getString(org.fossify.commons.R.string.unhide) to { toggleFileVisibility(false) })
+        } else {
+            actions.add(getString(org.fossify.commons.R.string.hide) to { toggleFileVisibility(true) })
+        }
+        actions.add(getString(org.fossify.commons.R.string.rename) to { checkMediaManagementAndRename() })
+        actions.add(getString(org.fossify.commons.R.string.print) to { printFile() })
+        actions.add(getString(org.fossify.commons.R.string.properties) to { showProperties() })
+        actions.add(getString(R.string.show_on_map) to { showFileOnMap(getCurrentPath()) })
+        actions.add(getString(org.fossify.commons.R.string.resize) to { resizeImage() })
+        actions.add(getString(org.fossify.commons.R.string.save_as) to { saveImageAs() })
+        actions.add(getString(org.fossify.commons.R.string.settings) to { launchSettings() })
+        return actions
     }
 
     override fun onPause() {
@@ -286,6 +467,8 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         val visibleBottomActions = if (config.bottomActions) config.visibleBottomActions else 0
 
         runOnUiThread {
+            viewerTitle = currentMedium.name
+            viewerRevision++
             val rotationDegrees = getCurrentPhotoFragment()?.mCurrentRotationDegrees ?: 0
             binding.mediumViewerToolbar.menu.apply {
                 findItem(R.id.menu_show_on_map).isVisible = visibleBottomActions and BOTTOM_ACTION_SHOW_ON_MAP == 0
@@ -892,7 +1075,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
 
                 val shortcut = ShortcutInfo.Builder(this, path)
                     .setShortLabel(medium.name)
-                    .setIcon(Icon.createWithBitmap(drawable.convertToBitmap()))
+                    .setIcon(AndroidIcon.createWithBitmap(drawable.convertToBitmap()))
                     .setIntent(intent)
                     .build()
 
@@ -1481,6 +1664,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     }
 
     private fun fullscreenToggled() {
+        chromeVisible = !mIsFullScreen
         binding.viewPager.adapter?.let {
             (it as MyPagerAdapter).toggleFullscreen(mIsFullScreen)
             val newAlpha = if (mIsFullScreen) 0f else 1f
@@ -1503,7 +1687,9 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         runOnUiThread {
             val medium = getCurrentMedium()
             if (medium != null) {
-                binding.mediumViewerToolbar.title = medium.path.getFilenameFromPath()
+                viewerTitle = medium.path.getFilenameFromPath()
+                binding.mediumViewerToolbar.title = viewerTitle
+                viewerRevision++
             }
         }
     }

@@ -1,31 +1,36 @@
 package org.fossify.gallery.dialogs
 
 import android.app.Activity
-import androidx.appcompat.app.AlertDialog
-import org.fossify.commons.extensions.getAlertDialogBuilder
-import org.fossify.commons.extensions.setupDialogStuff
-import org.fossify.gallery.databinding.DialogConfirmDeleteFolderBinding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.res.stringResource
+import org.fossify.commons.R
 
 class ConfirmDeleteFolderDialog(activity: Activity, message: String, warningMessage: String, val callback: () -> Unit) {
-    private var dialog: AlertDialog? = null
-
     init {
-        val binding = DialogConfirmDeleteFolderBinding.inflate(activity.layoutInflater)
-        binding.message.text = message
-        binding.messageWarning.text = warningMessage
-
-        activity.getAlertDialogBuilder()
-            .setPositiveButton(org.fossify.commons.R.string.yes) { dialog, which -> dialogConfirmed() }
-            .setNegativeButton(org.fossify.commons.R.string.no, null)
-            .apply {
-                activity.setupDialogStuff(binding.root, this) { alertDialog ->
-                    dialog = alertDialog
+        activity.showGalleryComposeDialog { dismiss ->
+            ExpressiveDialog(
+                onDismissRequest = dismiss,
+                confirmText = stringResource(R.string.yes),
+                onConfirm = {
+                    dismiss()
+                    callback()
+                },
+                onDismissClick = dismiss,
+            ) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (warningMessage.isNotEmpty()) {
+                    Text(
+                        text = warningMessage,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
-    }
-
-    private fun dialogConfirmed() {
-        dialog?.dismiss()
-        callback()
+        }
     }
 }

@@ -10,9 +10,68 @@ import android.os.Handler
 import android.provider.MediaStore
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.graphics.scale
+import androidx.activity.compose.setContent
 import androidx.core.net.toUri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.exifinterface.media.ExifInterface
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.DecodeFormat
@@ -55,8 +114,7 @@ import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.models.FileDirItem
 import org.fossify.gallery.BuildConfig
 import org.fossify.gallery.R
-import org.fossify.gallery.adapters.FiltersAdapter
-import org.fossify.gallery.databinding.ActivityEditBinding
+import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 import org.fossify.gallery.dialogs.OtherAspectRatioDialog
 import org.fossify.gallery.dialogs.ResizeDialog
 import org.fossify.gallery.dialogs.SaveAsDialog
@@ -121,7 +179,11 @@ class EditActivity : BaseCropActivity() {
     private var oldExif: ExifInterface? = null
     private var filterInitialBitmap: Bitmap? = null
     private var originalUri: Uri? = null
-    private val binding by viewBinding(ActivityEditBinding::inflate)
+    private val binding by viewBinding(org.fossify.gallery.databinding.ActivityEditBinding::inflate)
+    private lateinit var editorHost: android.widget.FrameLayout
+    private var filterItems by mutableStateOf<List<FilterItem>>(emptyList())
+    private var selectedFilterIndex by mutableIntStateOf(0)
+    private var editorRevision by mutableIntStateOf(0)
 
     private var overwriteRequested = false
 
@@ -130,17 +192,29 @@ class EditActivity : BaseCropActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(binding.root)
         isCropIntent = intent.extras?.get(CROP) == "true"
-        setupEdgeToEdge(
-            padBottomSystem = listOf(
-                if (isCropIntent) {
-                    binding.bottomEditorCropRotateActions.root
-                } else {
-                    binding.bottomEditorPrimaryActions.root
-                }
+        editorHost = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+        }
+        listOf<android.view.View>(
+            binding.defaultImageView,
+            binding.cropImageView,
+            binding.editorDrawCanvas,
+        ).forEach { view ->
+            (view.parent as? android.view.ViewGroup)?.removeView(view)
+            editorHost.addView(
+                view,
+                android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
             )
-        )
+        }
+        setContent {
+            GalleryExpressiveTheme {
+                EditorContent()
+            }
+        }
 
         if (checkAppSideloading()) {
             return
@@ -160,13 +234,287 @@ class EditActivity : BaseCropActivity() {
         super.onResume()
         isEditingWithThirdParty = false
         binding.bottomEditorDrawActions.bottomDrawWidth.setColors(getProperTextColor(), getProperPrimaryColor(), getProperBackgroundColor())
-        setupTopAppBar(binding.editorAppbar, NavigationIcon.Arrow)
+        editorRevision++
     }
 
     override fun onStop() {
         super.onStop()
         if (isEditingWithThirdParty) {
             finish()
+        }
+    }
+
+    @Composable
+    private fun EditorContent() {
+        val revision = editorRevision
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { finish() }) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.cancel), tint = MaterialTheme.colorScheme.onSurface)
+                }
+                Text(
+                    text = getString(R.string.editor),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                var menuExpanded by androidx.compose.runtime.remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurface)
+                    }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(text = { Text(getString(org.fossify.commons.R.string.save_as)) }, onClick = {
+                            menuExpanded = false
+                            startSaveFlow(overwrite = false)
+                        })
+                        DropdownMenuItem(text = { Text(getString(R.string.overwrite_original)) }, onClick = {
+                            menuExpanded = false
+                            startSaveFlow(overwrite = true)
+                        })
+                        DropdownMenuItem(text = { Text(getString(org.fossify.commons.R.string.edit)) }, onClick = {
+                            menuExpanded = false
+                            editWith()
+                        })
+                        DropdownMenuItem(text = { Text(getString(org.fossify.commons.R.string.share)) }, onClick = {
+                            menuExpanded = false
+                            shareImage()
+                        })
+                    }
+                }
+                Button(
+                    onClick = { startSaveFlow(overwrite = isCropIntent) },
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    Icon(Icons.Rounded.Check, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(getString(org.fossify.commons.R.string.save))
+                }
+            }
+
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 10.dp, vertical = 6.dp),
+                factory = { editorHost },
+            )
+
+            if (!isCropIntent) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    EditorModeButton(
+                        label = getString(org.fossify.commons.R.string.filter),
+                        selected = currPrimaryAction == PRIMARY_ACTION_FILTER,
+                        modifier = Modifier.weight(1f),
+                        onClick = { bottomFilterClicked(); editorRevision++ },
+                    )
+                    EditorModeButton(
+                        label = getString(R.string.transform),
+                        selected = currPrimaryAction == PRIMARY_ACTION_CROP_ROTATE,
+                        modifier = Modifier.weight(1f),
+                        onClick = { bottomCropRotateClicked(); editorRevision++ },
+                    )
+                    EditorModeButton(
+                        label = getString(R.string.draw),
+                        selected = currPrimaryAction == PRIMARY_ACTION_DRAW,
+                        modifier = Modifier.weight(1f),
+                        onClick = { bottomDrawClicked(); editorRevision++ },
+                    )
+                }
+            }
+
+            when (currPrimaryAction) {
+                PRIMARY_ACTION_FILTER -> {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(26.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        FilterStrip()
+                    }
+                }
+                PRIMARY_ACTION_CROP_ROTATE -> {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { binding.bottomEditorCropRotateActions.bottomRotate.performClick() }) {
+                            Icon(Icons.Rounded.RotateRight, contentDescription = getString(R.string.rotate), tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                        IconButton(onClick = { binding.bottomEditorCropRotateActions.bottomFlipHorizontally.performClick() }) {
+                            Icon(Icons.Rounded.Flip, contentDescription = getString(R.string.flip_horizontally), tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                        IconButton(onClick = { binding.bottomEditorCropRotateActions.bottomFlipVertically.performClick() }) {
+                            Icon(Icons.Rounded.Flip, contentDescription = getString(R.string.flip_vertically), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 1.dp))
+                        }
+                        if (!isCropIntent) {
+                            FilledTonalButton(onClick = { binding.bottomEditorCropRotateActions.bottomResize.performClick() }, shape = RoundedCornerShape(16.dp)) {
+                                Text(getString(org.fossify.commons.R.string.resize))
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { binding.bottomEditorCropRotateActions.bottomAspectRatio.performClick(); editorRevision++ }) {
+                            Icon(Icons.Rounded.AspectRatio, contentDescription = getString(R.string.keep_aspect_ratio), tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                    if (currCropRotateAction == CROP_ROTATE_ASPECT_RATIO) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AspectChip(getString(R.string.free_aspect_ratio), currAspectRatio == ASPECT_RATIO_FREE) {
+                                binding.bottomAspectRatios.bottomAspectRatioFree.performClick(); editorRevision++
+                            }
+                            AspectChip("1:1", currAspectRatio == ASPECT_RATIO_ONE_ONE) {
+                                binding.bottomAspectRatios.bottomAspectRatioOneOne.performClick(); editorRevision++
+                            }
+                            AspectChip("4:3", currAspectRatio == ASPECT_RATIO_FOUR_THREE) {
+                                binding.bottomAspectRatios.bottomAspectRatioFourThree.performClick(); editorRevision++
+                            }
+                            AspectChip("16:9", currAspectRatio == ASPECT_RATIO_SIXTEEN_NINE) {
+                                binding.bottomAspectRatios.bottomAspectRatioSixteenNine.performClick(); editorRevision++
+                            }
+                            AspectChip(getString(R.string.other_aspect_ratio), currAspectRatio == ASPECT_RATIO_OTHER) {
+                                binding.bottomAspectRatios.bottomAspectRatioOther.performClick(); editorRevision++
+                            }
+                        }
+                    }
+                }
+                PRIMARY_ACTION_DRAW -> {
+                    val brushColorLabel = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.change_color)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(ComposeColor(drawColor))
+                                .semantics { contentDescription = brushColorLabel }
+                                .clickable { binding.bottomEditorDrawActions.bottomDrawColorClickable.performClick() },
+                        )
+                        Slider(
+                            value = config.lastEditorBrushSize.toFloat(),
+                            valueRange = 0f..100f,
+                            onValueChange = {
+                                config.lastEditorBrushSize = it.toInt()
+                                updateBrushSize(it.toInt())
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { binding.bottomEditorDrawActions.bottomDrawUndo.performClick() }) {
+                            Icon(Icons.Rounded.Undo, contentDescription = getString(org.fossify.commons.R.string.undo), tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+
+    @Composable
+    private fun EditorModeButton(
+        label: String,
+        selected: Boolean,
+        modifier: Modifier = Modifier,
+        onClick: () -> Unit,
+    ) {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(20.dp),
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            onClick = onClick,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(vertical = 14.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+    }
+
+    @Composable
+    private fun AspectChip(label: String, selected: Boolean, onClick: () -> Unit) {
+        FilterChip(
+            selected = selected,
+            onClick = onClick,
+            label = { Text(label) },
+        )
+    }
+
+    @Composable
+    private fun FilterStrip() {
+        if (filterItems.isEmpty()) {
+            Spacer(Modifier.fillMaxWidth().height(112.dp))
+            return
+        }
+
+        val thumbnailSize = with(LocalDensity.current) {
+            resources.getDimension(R.dimen.bottom_filters_thumbnail_size).toDp()
+        }
+        val thumbnailShape = RoundedCornerShape(12.dp)
+
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(filterItems) { index, filterItem ->
+                val selected = index == selectedFilterIndex
+                Column(
+                    modifier = Modifier
+                        .width(thumbnailSize)
+                        .clip(thumbnailShape)
+                        .selectable(
+                            selected = selected,
+                            role = Role.RadioButton,
+                            onClick = {
+                                if (index != selectedFilterIndex) {
+                                    selectedFilterIndex = index
+                                    applyFilter(filterItem)
+                                }
+                            },
+                        )
+                        .padding(2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Image(
+                        bitmap = filterItem.bitmap.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(thumbnailSize)
+                            .clip(thumbnailShape)
+                            .then(
+                                if (selected) {
+                                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, thumbnailShape)
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                    )
+                    Text(
+                        text = filterItem.filter.name.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
         }
     }
 
@@ -287,7 +635,7 @@ class EditActivity : BaseCropActivity() {
                     isFirstResource: Boolean
                 ): Boolean {
                     ColorModeHelper.setColorModeForImage(this@EditActivity, bitmap, config.ultraHdrRendering)
-                    val currentFilter = getFiltersAdapter()?.getCurrentFilter()
+                    val currentFilter = getCurrentFilter()
                     if (filterInitialBitmap == null) {
                         loadCropImageView()
                         bottomCropRotateClicked()
@@ -432,7 +780,7 @@ class EditActivity : BaseCropActivity() {
     }
 
     private fun withFilteredImage(callback: (Bitmap) -> Unit) {
-        val currentFilter = getFiltersAdapter()?.getCurrentFilter()?.filter ?: return
+        val currentFilter = getCurrentFilter()?.filter ?: return
         freeMemory()
         ensureBackgroundThread {
             try {
@@ -463,7 +811,7 @@ class EditActivity : BaseCropActivity() {
         ensureBackgroundThread {
             when {
                 binding.defaultImageView.isVisible() -> {
-                    val currentFilter = getFiltersAdapter()?.getCurrentFilter()
+                    val currentFilter = getCurrentFilter()
                     if (currentFilter == null) {
                         toast(org.fossify.commons.R.string.unknown_error_occurred)
                         return@ensureBackgroundThread
@@ -496,9 +844,7 @@ class EditActivity : BaseCropActivity() {
         }
     }
 
-    private fun getFiltersAdapter(): FiltersAdapter? {
-        return binding.bottomEditorFilterActions.bottomActionsFilterList.adapter as? FiltersAdapter
-    }
+    private fun getCurrentFilter(): FilterItem? = filterItems.getOrNull(selectedFilterIndex)
 
     private fun setupBottomActions() {
         setupPrimaryActionButtons()
@@ -685,7 +1031,7 @@ class EditActivity : BaseCropActivity() {
         binding.bottomEditorCropRotateActions.root.beVisibleIf(currPrimaryAction == PRIMARY_ACTION_CROP_ROTATE)
         binding.bottomEditorDrawActions.root.beVisibleIf(currPrimaryAction == PRIMARY_ACTION_DRAW)
 
-        if (currPrimaryAction == PRIMARY_ACTION_FILTER && binding.bottomEditorFilterActions.bottomActionsFilterList.adapter == null) {
+        if (currPrimaryAction == PRIMARY_ACTION_FILTER && filterItems.isEmpty()) {
             ensureBackgroundThread {
                 val thumbnailSize = resources.getDimension(R.dimen.bottom_filters_thumbnail_size).toInt()
 
@@ -726,20 +1072,9 @@ class EditActivity : BaseCropActivity() {
                         filterThumbnailsManager.addThumb(filterItem)
                     }
 
-                    val filterItems = filterThumbnailsManager.processThumbs()
-                    val adapter = FiltersAdapter(applicationContext, filterItems) {
-                        val layoutManager = binding.bottomEditorFilterActions.bottomActionsFilterList.layoutManager as LinearLayoutManager
-                        applyFilter(filterItems[it])
-
-                        if (it == layoutManager.findLastCompletelyVisibleItemPosition() || it == layoutManager.findLastVisibleItemPosition()) {
-                            binding.bottomEditorFilterActions.bottomActionsFilterList.smoothScrollBy(thumbnailSize, 0)
-                        } else if (it == layoutManager.findFirstCompletelyVisibleItemPosition() || it == layoutManager.findFirstVisibleItemPosition()) {
-                            binding.bottomEditorFilterActions.bottomActionsFilterList.smoothScrollBy(-thumbnailSize, 0)
-                        }
-                    }
-
-                    binding.bottomEditorFilterActions.bottomActionsFilterList.adapter = adapter
-                    adapter.notifyDataSetChanged()
+                    val items = filterThumbnailsManager.processThumbs()
+                    this@EditActivity.filterItems = items
+                    selectedFilterIndex = 0
                 }
             }
         }
@@ -748,12 +1083,14 @@ class EditActivity : BaseCropActivity() {
             binding.bottomAspectRatios.root.beGone()
             currCropRotateAction = CROP_ROTATE_NONE
         }
+        editorRevision++
         updateCropRotateActionButtons()
     }
 
     private fun applyFilter(filterItem: FilterItem) {
         val newBitmap = Bitmap.createBitmap(filterInitialBitmap!!)
         binding.defaultImageView.setImageBitmap(filterItem.filter.processFilter(newBitmap))
+        editorRevision++
     }
 
     private fun updateAspectRatio(aspectRatio: Int) {
@@ -814,6 +1151,7 @@ class EditActivity : BaseCropActivity() {
     }
 
     private fun updateDrawColor(color: Int) {
+        editorRevision++
         drawColor = color
         binding.bottomEditorDrawActions.bottomDrawColor
             .setFillWithStroke(color, getProperBackgroundColor())
@@ -902,8 +1240,8 @@ class EditActivity : BaseCropActivity() {
         // clean up everything to free as much memory as possible
         binding.defaultImageView.setImageResource(0)
         binding.cropImageView.setImageBitmap(null)
-        binding.bottomEditorFilterActions.bottomActionsFilterList.adapter = null
-        binding.bottomEditorFilterActions.bottomActionsFilterList.beGone()
+        filterItems = emptyList()
+        selectedFilterIndex = 0
     }
 
     private fun saveBitmapToPath(bitmap: Bitmap, path: String, showSavingToast: Boolean) {

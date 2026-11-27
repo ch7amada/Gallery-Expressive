@@ -1,49 +1,58 @@
 package org.fossify.gallery.dialogs
 
-import android.view.ViewGroup
-import android.widget.RadioGroup
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import org.fossify.commons.activities.BaseSimpleActivity
-import org.fossify.commons.databinding.RadioButtonBinding
-import org.fossify.commons.extensions.beVisibleIf
-import org.fossify.commons.extensions.getAlertDialogBuilder
 import org.fossify.commons.extensions.getBasePath
-import org.fossify.commons.extensions.setupDialogStuff
-import org.fossify.gallery.databinding.DialogExcludeFolderBinding
+import org.fossify.gallery.R
 import org.fossify.gallery.extensions.config
 
 class ExcludeFolderDialog(val activity: BaseSimpleActivity, val selectedPaths: List<String>, val callback: () -> Unit) {
     private val alternativePaths = getAlternativePathsList()
-    private var radioGroup: RadioGroup? = null
 
     init {
-        val binding = DialogExcludeFolderBinding.inflate(activity.layoutInflater).apply {
-            excludeFolderParent.beVisibleIf(alternativePaths.size > 1)
+        activity.showGalleryComposeDialog { dismiss ->
+            var selectedIndex by remember { mutableIntStateOf(0) }
 
-            radioGroup = excludeFolderRadioGroup
-            excludeFolderRadioGroup.beVisibleIf(alternativePaths.size > 1)
-        }
-
-        alternativePaths.forEachIndexed { index, value ->
-            val radioButton = RadioButtonBinding.inflate(activity.layoutInflater).root.apply {
-                text = alternativePaths[index]
-                isChecked = index == 0
-                id = index
+            ExpressiveDialog(
+                onDismissRequest = dismiss,
+                title = stringResource(org.fossify.commons.R.string.exclude),
+                onConfirm = {
+                    val path = if (alternativePaths.isEmpty()) selectedPaths[0] else alternativePaths[selectedIndex]
+                    activity.config.addExcludedFolder(path)
+                    callback()
+                    dismiss()
+                },
+                onDismissClick = dismiss,
+            ) {
+                Text(
+                    text = stringResource(R.string.exclude_folder_description),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (alternativePaths.size > 1) {
+                    Text(
+                        text = stringResource(R.string.exclude_folder_parent),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    DialogSection {
+                        alternativePaths.forEachIndexed { index, path ->
+                            DialogRadioRow(
+                                label = path,
+                                selected = selectedIndex == index,
+                                onSelect = { selectedIndex = index },
+                            )
+                        }
+                    }
+                }
             }
-            radioGroup!!.addView(radioButton, RadioGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-
-        activity.getAlertDialogBuilder()
-            .setPositiveButton(org.fossify.commons.R.string.ok) { dialog, which -> dialogConfirmed() }
-            .setNegativeButton(org.fossify.commons.R.string.cancel, null)
-            .apply {
-                activity.setupDialogStuff(binding.root, this)
-            }
-    }
-
-    private fun dialogConfirmed() {
-        val path = if (alternativePaths.isEmpty()) selectedPaths[0] else alternativePaths[radioGroup!!.checkedRadioButtonId]
-        activity.config.addExcludedFolder(path)
-        callback()
     }
 
     private fun getAlternativePathsList(): List<String> {

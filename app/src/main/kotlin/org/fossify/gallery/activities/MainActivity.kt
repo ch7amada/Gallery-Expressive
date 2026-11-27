@@ -14,8 +14,38 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.RelativeLayout
 import android.widget.Toast
-import androidx.core.graphics.ColorUtils
-import androidx.core.view.doOnLayout
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shop
+import androidx.compose.material.icons.rounded.Slideshow
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.recyclerview.widget.RecyclerView
 import org.fossify.commons.dialogs.CreateNewFolderDialog
 import org.fossify.commons.dialogs.FilePickerDialog
@@ -70,6 +100,7 @@ import org.fossify.commons.extensions.underlineText
 import org.fossify.commons.extensions.viewBinding
 import org.fossify.commons.helpers.DAY_SECONDS
 import org.fossify.commons.helpers.FAVORITES
+import org.fossify.commons.helpers.IS_FROM_GALLERY
 import org.fossify.commons.helpers.PERMISSION_READ_STORAGE
 import org.fossify.commons.helpers.SORT_BY_DATE_MODIFIED
 import org.fossify.commons.helpers.SORT_BY_DATE_TAKEN
@@ -87,8 +118,9 @@ import org.fossify.commons.views.MyRecyclerView
 import org.fossify.gallery.BuildConfig
 import org.fossify.gallery.R
 import org.fossify.gallery.adapters.DirectoryAdapter
+import org.fossify.gallery.adapters.MediaAdapter
+import org.fossify.gallery.asynctasks.GetMediaAsynctask
 import org.fossify.gallery.databases.GalleryDatabase
-import org.fossify.gallery.databinding.ActivityMainBinding
 import org.fossify.gallery.dialogs.ChangeSortingDialog
 import org.fossify.gallery.dialogs.ChangeViewTypeDialog
 import org.fossify.gallery.dialogs.FilterMediaDialog
@@ -111,10 +143,12 @@ import org.fossify.gallery.extensions.handleMediaManagementPrompt
 import org.fossify.gallery.extensions.isDownloadsFolder
 import org.fossify.gallery.extensions.launchAbout
 import org.fossify.gallery.extensions.launchCamera
+import org.fossify.gallery.extensions.launchGesturePlayer
 import org.fossify.gallery.extensions.launchSettings
 import org.fossify.gallery.extensions.mediaDB
 import org.fossify.gallery.extensions.movePathsInRecycleBin
 import org.fossify.gallery.extensions.movePinnedDirectoriesToFront
+import org.fossify.gallery.extensions.openPath
 import org.fossify.gallery.extensions.openRecycleBin
 import org.fossify.gallery.extensions.removeInvalidDBDirectories
 import org.fossify.gallery.extensions.storeDirectoryItems
@@ -124,12 +158,15 @@ import org.fossify.gallery.extensions.updateWidgets
 import org.fossify.gallery.helpers.DIRECTORY
 import org.fossify.gallery.helpers.GET_ANY_INTENT
 import org.fossify.gallery.helpers.GET_IMAGE_INTENT
+import org.fossify.gallery.helpers.GridSpacingItemDecoration
+import org.fossify.gallery.helpers.PATH
 import org.fossify.gallery.helpers.GET_VIDEO_INTENT
 import org.fossify.gallery.helpers.GROUP_BY_DATE_TAKEN_DAILY
 import org.fossify.gallery.helpers.GROUP_BY_DATE_TAKEN_MONTHLY
 import org.fossify.gallery.helpers.GROUP_BY_LAST_MODIFIED_DAILY
 import org.fossify.gallery.helpers.GROUP_BY_LAST_MODIFIED_MONTHLY
 import org.fossify.gallery.helpers.GROUP_DESCENDING
+import org.fossify.gallery.helpers.IS_IN_RECYCLE_BIN
 import org.fossify.gallery.helpers.LOCATION_INTERNAL
 import org.fossify.gallery.helpers.MAX_COLUMN_COUNT
 import org.fossify.gallery.helpers.MONTH_MILLISECONDS
@@ -140,11 +177,14 @@ import org.fossify.gallery.helpers.SET_WALLPAPER_INTENT
 import org.fossify.gallery.helpers.SHOW_ALL
 import org.fossify.gallery.helpers.SHOW_TEMP_HIDDEN_DURATION
 import org.fossify.gallery.helpers.SKIP_AUTHENTICATION
+import org.fossify.gallery.helpers.SLIDESHOW_START_ON_ENTER
 import org.fossify.gallery.helpers.TYPE_GIFS
 import org.fossify.gallery.helpers.TYPE_IMAGES
 import org.fossify.gallery.helpers.TYPE_RAWS
 import org.fossify.gallery.helpers.TYPE_SVGS
 import org.fossify.gallery.helpers.TYPE_VIDEOS
+import org.fossify.gallery.helpers.VIDEO_PLAYER_APP
+import org.fossify.gallery.helpers.VIDEO_PLAYER_SYSTEM
 import org.fossify.gallery.helpers.getDefaultFileFilter
 import org.fossify.gallery.helpers.getPermissionToRequest
 import org.fossify.gallery.helpers.getPermissionsToRequest
@@ -152,19 +192,35 @@ import org.fossify.gallery.interfaces.DirectoryOperationsListener
 import org.fossify.gallery.jobs.NewPhotoFetcher
 import org.fossify.gallery.models.Directory
 import org.fossify.gallery.models.Medium
+import org.fossify.gallery.models.ThumbnailItem
+import org.fossify.gallery.models.ThumbnailSection
+import org.fossify.gallery.ui.GalleryAction
+import org.fossify.gallery.ui.browse.BrowseReorderDoneBar
+import org.fossify.gallery.ui.browse.BrowseSelectionToolbar
+import org.fossify.gallery.ui.browse.FolderBrowseGrid
+import org.fossify.gallery.ui.browse.FolderGridStyle
+import org.fossify.gallery.ui.browse.MediaBrowseGrid
+import org.fossify.gallery.ui.browse.MediaGridStyle
+import org.fossify.gallery.ui.browse.RecentPhotoPreview
+import org.fossify.gallery.ui.browse.RecentPhotosCarousel
+import org.fossify.gallery.ui.browse.RootBrowseScreen
+import org.fossify.gallery.ui.browse.RootDestination
+import org.fossify.gallery.ui.browse.recentPhotoPreview
+import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.InputStream
 import java.io.OutputStream
 
-class MainActivity : SimpleActivity(), DirectoryOperationsListener {
+class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.gallery.interfaces.MediaOperationsListener {
     override var isSearchBarEnabled = true
     
     companion object {
         private const val PICK_MEDIA = 2
         private const val PICK_WALLPAPER = 3
         private const val LAST_MEDIA_CHECK_PERIOD = 3000L
+        private const val KEY_ROOT_ALL_MEDIA = "root_all_media"
     }
 
     private var mIsPickImageIntent = false
@@ -194,7 +250,6 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     private var mTimeFormat = ""
     private var mLastMediaHandler = Handler()
     private var mTempShowHiddenHandler = Handler()
-    private var mZoomListener: MyRecyclerView.MyZoomListener? = null
     private var mLastMediaFetcher: MediaFetcher? = null
     private var mDirs = ArrayList<Directory>()
     private var mDirsIgnoringSearch = ArrayList<Directory>()
@@ -205,11 +260,79 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     private var mStoredTextColor = 0
     private var mStoredPrimaryColor = 0
     private var mStoredStyleString = ""
-    private val binding by viewBinding(ActivityMainBinding::inflate)
+
+    private var rootDestination by mutableStateOf(RootDestination.FOLDERS)
+    private var displayedDirs by mutableStateOf<List<Directory>>(emptyList())
+    private var rootMedia by mutableStateOf<List<ThumbnailItem>>(emptyList())
+    private var displayedMedia by mutableStateOf<List<ThumbnailItem>>(emptyList())
+    private var searchQuery by mutableStateOf("")
+    private var isSearchActive by mutableStateOf(false)
+    private var refreshState by mutableStateOf(false)
+    private var emptyTitleState by mutableStateOf<String?>(null)
+    private var emptyBodyState by mutableStateOf<String?>(null)
+    private var emptyActionState by mutableStateOf<String?>(null)
+    private var emptyActionCallback: (() -> Unit)? = null
+    private var layoutRevision by mutableIntStateOf(0)
+
+    private var selectedMediaKeys by mutableStateOf<Set<Int>>(emptySet())
+    private var selectedDirKeys by mutableStateOf<Set<Int>>(emptySet())
+    private var directoryReordering by mutableStateOf(false)
+    private var reorderDirs by mutableStateOf<List<Directory>>(emptyList())
+
+    private var rootMediaFetcher: GetMediaAsynctask? = null
+    private var searchGeneration = 0
+    private val folderScroll = HashMap<RootDestination, org.fossify.gallery.ui.browse.GridScroll>()
+    private var rootSearchScroll: org.fossify.gallery.ui.browse.GridScroll? = null
+
+    private val mediaSelectionActions by lazy {
+        org.fossify.gallery.adapters.MediaSelectionActions(
+            activity = this,
+            listener = this,
+            isAGetIntent = mIsGetImageContentIntent || mIsGetVideoContentIntent || mIsGetAnyContentIntent,
+            allowMultiplePicks = mAllowPickingMultiple,
+            path = "",
+            selectedItemsProvider = { selectedMediaItems() },
+            remainingMediaProvider = { ArrayList(displayedMedia) },
+            onMediaDeleted = { removed ->
+                rootMedia = rootMedia.filterNot { removed.contains(it) }
+                displayedMedia = displayedMedia.filterNot { removed.contains(it) }
+                selectedMediaKeys = emptySet()
+                layoutRevision++
+            },
+            onSelectAll = { selectedMediaKeys = displayedMedia.filterIsInstance<Medium>().map { it.path.hashCode() }.toSet() },
+            finishSelection = { selectedMediaKeys = emptySet() },
+        )
+    }
+
+    private val directorySelectionActions by lazy {
+        org.fossify.gallery.adapters.DirectorySelectionActions(
+            activity = this,
+            listener = this,
+            isPickIntent = isPickIntent(intent) || isGetAnyContentIntent(intent),
+            dirsProvider = { ArrayList(if (directoryReordering) reorderDirs else displayedDirs) },
+            onDirsChanged = { newDirs ->
+                if (directoryReordering) {
+                    reorderDirs = ArrayList(newDirs)
+                } else {
+                    mDirs = ArrayList(newDirs)
+                    displayedDirs = ArrayList(newDirs)
+                }
+                layoutRevision++
+            },
+            onStartReorder = {
+                selectedDirKeys = emptySet()
+                reorderDirs = ArrayList(displayedDirs)
+                directoryReordering = true
+                layoutRevision++
+            },
+            isReordering = { directoryReordering },
+            onSelectAll = { selectedDirKeys = displayedDirs.map { it.path.hashCode() }.toSet() },
+            finishSelection = { selectedDirKeys = emptySet() },
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(binding.root)
         appLaunched(BuildConfig.APPLICATION_ID)
 
         if (savedInstanceState == null) {
@@ -236,15 +359,13 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                 || mIsGetAnyContentIntent
                 || mIsSetWallpaperIntent
 
-        setupOptionsMenu()
-        refreshMenuItems()
-
-        mDirectoriesGridBaseBottomPadding = binding.directoriesGrid.ensureBasePadding()[3]
-        setupEdgeToEdge(
-            padBottomImeAndSystem = listOf(binding.directoriesGrid, binding.browseModeInsetWrapper)
-        )
-
-        binding.directoriesRefreshLayout.setOnRefreshListener { getDirectories() }
+        // Picker launches always start in folders; the saved root preference belongs to browsing.
+        val launchAllMedia = if (mIsThirdPartyIntent) {
+            false
+        } else {
+            savedInstanceState?.getBoolean(KEY_ROOT_ALL_MEDIA) ?: config.showAll
+        }
+        rootDestination = if (launchAllMedia) RootDestination.ALL_MEDIA else RootDestination.FOLDERS
         storeStateVariables()
         checkWhatsNewDialog()
         setupLatestMediaId()
@@ -275,16 +396,482 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         updateWidgets()
         registerFileUpdateListener()
 
-        binding.directoriesSwitchSearching.setOnClickListener {
-            launchSearchActivity()
-        }
-        binding.browseModeSwitch.check(R.id.browse_folders_mode)
-        binding.browseModeSwitch.setOnCheckedChangeListener { _, checkedId ->
-            if (checkedId == R.id.browse_all_mode) showAllMedia()
+        setContent {
+            GalleryExpressiveTheme {
+                RootBrowseContent()
+            }
         }
 
         // just request the permission, tryLoadGallery will then trigger in onResume
         handleMediaPermissions()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(KEY_ROOT_ALL_MEDIA, rootDestination == RootDestination.ALL_MEDIA)
+        super.onSaveInstanceState(outState)
+    }
+
+    @Composable
+    private fun RootBrowseContent() {
+        val revision = layoutRevision
+        val allMedia = rootDestination == RootDestination.ALL_MEDIA
+        val mediaCount = displayedMedia.count { it is Medium }
+
+        BackHandler(enabled = selectedMediaKeys.isNotEmpty() || selectedDirKeys.isNotEmpty() || directoryReordering) {
+            if (directoryReordering) {
+                finishReordering()
+            } else {
+                selectedMediaKeys = emptySet()
+                selectedDirKeys = emptySet()
+            }
+        }
+
+        val countLabel = if (allMedia) {
+            resources.getQuantityString(
+                org.fossify.commons.R.plurals.items,
+                mediaCount,
+                mediaCount
+            )
+        } else {
+            resources.getQuantityString(
+                org.fossify.commons.R.plurals.items,
+                displayedDirs.size,
+                displayedDirs.size
+            )
+        }
+
+        val title = if (allMedia) getString(R.string.browse_media_all) else getString(R.string.browse_heading)
+        val actions = if (allMedia) mediaRootActions() else folderRootActions()
+
+        val viewType = if (allMedia) config.getFolderViewType(SHOW_ALL) else config.viewTypeFolders
+        val isListView = viewType == VIEW_TYPE_LIST
+        val horizontal = config.scrollHorizontally && viewType == VIEW_TYPE_GRID
+        val columnCount = if (isListView) 1 else if (allMedia) config.mediaColumnCnt else config.dirColumnCnt
+        val renderMedia = displayedMedia
+        val sourceDirs = if (directoryReordering && reorderDirs.isNotEmpty()) reorderDirs else displayedDirs
+        val renderDirs = sourceDirs
+        val recentPreview = remember(displayedMedia, allMedia, isSearchActive, searchQuery, horizontal) {
+            if (allMedia && !isSearchActive && searchQuery.isEmpty() && !horizontal) {
+                recentPhotoPreview(displayedMedia)
+            } else {
+                null
+            }
+        }
+
+        val mediaStyle = MediaGridStyle(
+            list = isListView,
+            horizontal = horizontal,
+            displayFilenames = config.displayFileNames,
+            showFileTypes = config.showThumbnailFileTypes,
+            showVideoDuration = config.showThumbnailVideoDuration,
+            markFavorites = config.markFavoriteItems,
+            cropThumbnails = config.cropThumbnails,
+            animateGifs = config.animateGifs,
+            scrollHorizontally = config.scrollHorizontally,
+            roundedCorners = config.fileRoundedCorners,
+            spacingPx = config.thumbnailSpacing,
+        )
+        val folderStyle = FolderGridStyle(
+            list = isListView,
+            horizontal = horizontal,
+            roundedCorners = config.folderStyle != org.fossify.gallery.helpers.FOLDER_STYLE_SQUARE,
+            showMediaCount = config.showFolderMediaCount,
+            limitFolderTitle = config.limitFolderTitle,
+            groupDirectSubfolders = config.groupDirectSubfolders,
+            cropThumbnails = config.cropThumbnails,
+            animateGifs = config.animateGifs,
+            scrollHorizontally = config.scrollHorizontally,
+            pinnedPaths = config.pinnedFolders,
+            lockedPaths = sourceDirs.filter { config.isFolderProtected(it.path) }.map { it.path }.toSet(),
+            spacingPx = 0,
+        )
+
+        val mediaSelectionBar: (@Composable () -> Unit)? = if (selectedMediaKeys.isNotEmpty()) {
+            {
+                BrowseSelectionToolbar(
+                    selectionCount = selectedMediaKeys.size,
+                    menuId = R.menu.cab_media,
+                    selectionKey = selectedMediaKeys to displayedMedia.hashCode(),
+                    prepareMenu = { menu -> mediaSelectionActions.prepareMenu(menu, selectedMediaItems()) },
+                    onAction = { id -> mediaSelectionActions.actionItemPressed(id, selectedMediaItems()) },
+                    onClear = { selectedMediaKeys = emptySet() },
+                )
+            }
+        } else {
+            null
+        }
+        val dirSelectionBar: (@Composable () -> Unit)? = when {
+            directoryReordering -> {
+                { BrowseReorderDoneBar(onDone = { finishReordering() }) }
+            }
+            selectedDirKeys.isNotEmpty() -> {
+                {
+                    BrowseSelectionToolbar(
+                        selectionCount = selectedDirKeys.size,
+                        menuId = R.menu.cab_directories,
+                        selectionKey = selectedDirKeys to sourceDirs.hashCode(),
+                        prepareMenu = { menu -> directorySelectionActions.prepareMenu(menu, selectedDirectoryItems()) },
+                        onAction = { id -> directorySelectionActions.actionItemPressed(id, selectedDirectoryItems()) },
+                        onClear = { selectedDirKeys = emptySet() },
+                    )
+                }
+            }
+            else -> null
+        }
+
+        RootBrowseScreen(
+            allMediaSelected = allMedia,
+            showNavigation = !mIsThirdPartyIntent && mCurrentPathPrefix.isEmpty() && !isSearchActive &&
+                    !config.temporarilyShowHidden && !config.temporarilyShowExcluded && !directoryReordering,
+            onFolders = { switchRoot(RootDestination.FOLDERS) },
+            onAllMedia = { switchRoot(RootDestination.ALL_MEDIA) },
+            title = title,
+            countLabel = countLabel,
+            query = searchQuery,
+            onQueryChange = { text ->
+                searchQuery = text
+                applySearch(text)
+            },
+            searchActive = isSearchActive,
+            onSearchActiveChange = { active ->
+                if (active && !allMedia && config.searchAllFilesByDefault) {
+                    isSearchActive = false
+                    launchSearchActivity()
+                } else {
+                    isSearchActive = active
+                    if (!active) {
+                        searchQuery = ""
+                        applySearch("")
+                    }
+                }
+            },
+            searchHint = if (allMedia) {
+                getString(org.fossify.commons.R.string.search_files)
+            } else {
+                getString(org.fossify.commons.R.string.search_folders)
+            },
+            onSearch = { hideKeyboard() },
+            actions = actions,
+            emptyTitle = emptyTitleState,
+            emptyBody = emptyBodyState,
+            emptyActionLabel = emptyActionState,
+            onEmptyAction = emptyActionCallback,
+            gridContent = { modifier, topPadding ->
+                revision
+                key(rootDestination, viewType, isSearchActive, directoryReordering) {
+                    if (allMedia) {
+                        MediaBrowseGrid(
+                            items = renderMedia,
+                            style = mediaStyle,
+                            columnCount = columnCount,
+                            selectedKeys = selectedMediaKeys,
+                            initialScroll = if (isSearchActive) rootSearchScroll else folderScroll[rootDestination],
+                            onScrollChanged = {
+                                if (isSearchActive) rootSearchScroll = it else folderScroll[rootDestination] = it
+                            },
+                            onItemClick = { medium ->
+                                if (selectedMediaKeys.isEmpty()) openRootMedia(medium.path) else toggleMediaSelection(medium)
+                            },
+                            onItemLongClick = { toggleMediaSelection(it) },
+                            isRefreshing = refreshState,
+                            pullToRefresh = config.enablePullToRefresh,
+                            onRefresh = {
+                                refreshState = true
+                                loadRootAllMedia()
+                            },
+                            bottomPadding = if (selectedMediaKeys.isNotEmpty()) 84.dp else 12.dp,
+                            topPadding = topPadding,
+                            modifier = modifier,
+                            recentStrip = recentPreview?.takeIf { it.photos.isNotEmpty() }?.let { preview ->
+                                {
+                                    RecentPhotosCarousel(
+                                        preview = preview,
+                                        style = mediaStyle,
+                                        selectedKeys = selectedMediaKeys,
+                                        onItemClick = { medium ->
+                                            if (selectedMediaKeys.isEmpty()) openRootMedia(medium.path) else toggleMediaSelection(medium)
+                                        },
+                                        onItemLongClick = { toggleMediaSelection(it) },
+                                    )
+                                }
+                            },
+                            selectionBar = mediaSelectionBar,
+                        )
+                    } else {
+                        FolderBrowseGrid(
+                            directories = renderDirs,
+                            style = folderStyle,
+                            columnCount = columnCount,
+                            selectedKeys = selectedDirKeys,
+                            reordering = directoryReordering,
+                            initialScroll = if (isSearchActive) rootSearchScroll else folderScroll[rootDestination],
+                            onScrollChanged = {
+                                if (isSearchActive) rootSearchScroll = it else folderScroll[rootDestination] = it
+                            },
+                            onItemClick = { directory ->
+                                if (directoryReordering) return@FolderBrowseGrid
+                                if (selectedDirKeys.isEmpty()) folderClicked(directory) else toggleDirectorySelection(directory)
+                            },
+                            onItemLongClick = { toggleDirectorySelection(it) },
+                            onMoveUp = { moveFolder(it, -1) },
+                            onMoveDown = { moveFolder(it, 1) },
+                            isRefreshing = refreshState,
+                            pullToRefresh = config.enablePullToRefresh,
+                            onRefresh = {
+                                if (!mIsGettingDirs) {
+                                    refreshState = true
+                                    getDirectories()
+                                }
+                            },
+                            bottomPadding = if (selectedDirKeys.isNotEmpty() || directoryReordering) 84.dp else 12.dp,
+                            topPadding = topPadding,
+                            modifier = modifier,
+                            selectionBar = dirSelectionBar,
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    private fun selectedMediaItems(): ArrayList<Medium> {
+        return displayedMedia.filterIsInstance<Medium>().filter { selectedMediaKeys.contains(it.path.hashCode()) } as ArrayList<Medium>
+    }
+
+    private fun selectedDirectoryItems(): ArrayList<Directory> {
+        val source = if (directoryReordering) reorderDirs else displayedDirs
+        return source.filter { selectedDirKeys.contains(it.path.hashCode()) } as ArrayList<Directory>
+    }
+
+    private fun toggleMediaSelection(medium: Medium) {
+        val key = medium.path.hashCode()
+        selectedMediaKeys = if (selectedMediaKeys.contains(key)) selectedMediaKeys - key else selectedMediaKeys + key
+    }
+
+    private fun toggleDirectorySelection(directory: Directory) {
+        if (directoryReordering) return
+        val key = directory.path.hashCode()
+        selectedDirKeys = if (selectedDirKeys.contains(key)) selectedDirKeys - key else selectedDirKeys + key
+    }
+
+    private fun moveFolder(directory: Directory, direction: Int) {
+        val items = ArrayList(reorderDirs)
+        val index = items.indexOfFirst { it.path == directory.path }
+        val target = index + direction
+        if (index < 0 || target !in items.indices) return
+        val item = items.removeAt(index)
+        items.add(target, item)
+        reorderDirs = items
+        layoutRevision++
+    }
+
+    private fun finishReordering() {
+        if (!directoryReordering) return
+        val newDirs = ArrayList(reorderDirs)
+        directorySelectionActions.saveCustomOrder(newDirs)
+        mDirs = newDirs
+        displayedDirs = newDirs
+        directoryReordering = false
+        selectedDirKeys = emptySet()
+        layoutRevision++
+        getDirectories()
+    }
+
+    private fun folderRootActions(): List<GalleryAction> {
+        if (mIsThirdPartyIntent) return pickerRootActions()
+        return arrayListOf<GalleryAction>().apply {
+            add(GalleryAction(getString(org.fossify.commons.R.string.sort_by), Icons.Rounded.Sort) { showSortingDialog() })
+            add(GalleryAction(getString(R.string.filter_media), Icons.Rounded.FilterAlt) { showFilterMediaDialog() })
+            add(GalleryAction(getString(org.fossify.commons.R.string.change_view_type), Icons.Rounded.GridView) { changeViewType() })
+            add(GalleryAction(getString(R.string.open_camera), Icons.Rounded.PhotoCamera) { launchCamera() })
+            if (config.viewTypeFolders == VIEW_TYPE_GRID) {
+                add(GalleryAction(getString(org.fossify.commons.R.string.column_count), Icons.Rounded.MoreVert) { changeColumnCount() })
+            }
+            add(GalleryAction(getString(org.fossify.commons.R.string.create_new_folder), Icons.Rounded.CreateNewFolder) { createNewFolder() })
+
+            if (!config.shouldShowHidden) {
+                add(GalleryAction(getString(org.fossify.commons.R.string.temporarily_show_hidden), Icons.Rounded.Visibility) { tryToggleTemporarilyShowHidden() })
+            } else if (!isRPlus() || isExternalStorageManager()) {
+                add(GalleryAction(getString(org.fossify.commons.R.string.stop_showing_hidden), Icons.Rounded.Visibility) { tryToggleTemporarilyShowHidden() })
+            }
+            if (!config.temporarilyShowExcluded) {
+                add(GalleryAction(getString(org.fossify.commons.R.string.temporarily_show_excluded), Icons.Rounded.VisibilityOff) { tryToggleTemporarilyShowExcluded() })
+            } else {
+                add(GalleryAction(getString(org.fossify.commons.R.string.stop_showing_excluded), Icons.Rounded.VisibilityOff) { tryToggleTemporarilyShowExcluded() })
+            }
+            if (config.defaultFolder.isNotEmpty()) {
+                add(GalleryAction(getString(R.string.set_as_default_folder), Icons.Rounded.Folder) { setAsDefaultFolder() })
+            }
+            if (config.useRecycleBin && !config.showRecycleBinAtFolders) {
+                add(GalleryAction(getString(org.fossify.commons.R.string.recycle_bin), Icons.Rounded.Delete) { openRecycleBin() })
+            }
+            add(GalleryAction(getString(org.fossify.commons.R.string.settings), Icons.Rounded.Settings) { launchSettings() })
+            add(GalleryAction(getString(org.fossify.commons.R.string.about), Icons.Rounded.Info) { launchAbout() })
+            if (resources.getBoolean(org.fossify.commons.R.bool.is_google_play_build)) {
+                add(GalleryAction(getString(org.fossify.commons.R.string.more_fossify_apps), Icons.Rounded.Shop) { launchMoreAppsFromUsIntent() })
+            }
+        }
+    }
+
+    /** Picker launches only expose the temporary hidden/excluded toggles, matching menu_main_intent.xml. */
+    private fun pickerRootActions(): List<GalleryAction> = arrayListOf<GalleryAction>().apply {
+        if (!config.shouldShowHidden) {
+            add(GalleryAction(getString(org.fossify.commons.R.string.temporarily_show_hidden), Icons.Rounded.Visibility) { tryToggleTemporarilyShowHidden() })
+        } else if (!isRPlus() || isExternalStorageManager()) {
+            add(GalleryAction(getString(org.fossify.commons.R.string.stop_showing_hidden), Icons.Rounded.Visibility) { tryToggleTemporarilyShowHidden() })
+        }
+        if (!config.temporarilyShowExcluded) {
+            add(GalleryAction(getString(org.fossify.commons.R.string.temporarily_show_excluded), Icons.Rounded.VisibilityOff) { tryToggleTemporarilyShowExcluded() })
+        } else {
+            add(GalleryAction(getString(org.fossify.commons.R.string.stop_showing_excluded), Icons.Rounded.VisibilityOff) { tryToggleTemporarilyShowExcluded() })
+        }
+    }
+
+    private fun mediaRootActions(): List<GalleryAction> = arrayListOf<GalleryAction>().apply {
+        val viewType = config.getFolderViewType(SHOW_ALL)
+        if (viewType == VIEW_TYPE_GRID) {
+            add(GalleryAction(getString(org.fossify.commons.R.string.toggle_filename), Icons.Rounded.Visibility) { toggleFilenameVisibility() })
+        }
+        add(GalleryAction(getString(org.fossify.commons.R.string.sort_by), Icons.Rounded.Sort) { showSortingDialog() })
+        add(GalleryAction(getString(R.string.filter_media), Icons.Rounded.FilterAlt) { showFilterMediaDialog() })
+        add(GalleryAction(getString(org.fossify.commons.R.string.change_view_type), Icons.Rounded.GridView) { changeViewType() })
+        add(GalleryAction(getString(R.string.open_camera), Icons.Rounded.PhotoCamera) { launchCamera() })
+        add(GalleryAction(getString(R.string.group_by), Icons.Rounded.Folder) { showGroupByDialog() })
+        if (viewType == VIEW_TYPE_GRID) {
+            add(GalleryAction(getString(org.fossify.commons.R.string.column_count), Icons.Rounded.Add) { changeColumnCount() })
+        }
+        add(GalleryAction(getString(R.string.slideshow), Icons.Rounded.Slideshow) { startSlideshow() })
+        add(GalleryAction(getString(org.fossify.commons.R.string.settings), Icons.Rounded.Settings) { launchSettings() })
+        add(GalleryAction(getString(org.fossify.commons.R.string.about), Icons.Rounded.Info) { launchAbout() })
+        if (resources.getBoolean(org.fossify.commons.R.bool.is_google_play_build)) {
+            add(GalleryAction(getString(org.fossify.commons.R.string.more_fossify_apps), Icons.Rounded.Shop) { launchMoreAppsFromUsIntent() })
+        }
+    }
+
+    private fun switchRoot(destination: RootDestination) {
+        if (rootDestination == destination) {
+            return
+        }
+        rootDestination = destination
+        if (!mIsThirdPartyIntent) {
+            config.showAll = destination == RootDestination.ALL_MEDIA
+        }
+        searchQuery = ""
+        isSearchActive = false
+        selectedMediaKeys = emptySet()
+        selectedDirKeys = emptySet()
+        directoryReordering = false
+        emptyTitleState = null
+        emptyBodyState = null
+        emptyActionState = null
+        emptyActionCallback = null
+        layoutRevision++
+        if (destination == RootDestination.ALL_MEDIA) {
+            if (rootMedia.isEmpty()) loadRootAllMedia() else applySearch("")
+        } else {
+            if (mDirs.isEmpty()) getDirectories() else setupAdapter(mDirs, "")
+        }
+    }
+
+    private fun folderClicked(directory: Directory) {
+        val path = directory.path
+        if (directory.subfoldersCount == 1 || !config.groupDirectSubfolders) {
+            if (path != config.tempFolderPath) {
+                itemClicked(path)
+            }
+        } else {
+            mCurrentPathPrefix = path
+            mOpenedSubfolders.add(path)
+            setupAdapter(mDirs, "")
+        }
+    }
+
+    private fun openRootMedia(path: String) {
+        hideKeyboard()
+        if (!path.isVideoFast()) {
+            openRootInViewPager(path)
+            return
+        }
+
+        when (config.videoPlayerType) {
+            VIDEO_PLAYER_SYSTEM -> openRootSystemPlayer(path)
+            VIDEO_PLAYER_APP -> if (config.gestureVideoPlayer) launchGesturePlayer(path) else openRootInViewPager(path)
+            else -> openRootInViewPager(path)
+        }
+    }
+
+    private fun openRootInViewPager(path: String) {
+        Intent(this, ViewPagerActivity::class.java).apply {
+            putExtra(SKIP_AUTHENTICATION, shouldSkipAuthentication())
+            putExtra(PATH, path)
+            putExtra(SHOW_ALL, true)
+            putExtra(IS_FROM_GALLERY, true)
+            startActivity(this)
+        }
+    }
+
+    private fun openRootSystemPlayer(path: String) {
+        openPath(
+            path = path,
+            forceChooser = false,
+            extras = hashMapOf<String, Boolean>().apply {
+                if (path.startsWith(recycleBinPath)) put(IS_IN_RECYCLE_BIN, true)
+                if (shouldSkipAuthentication()) put(SKIP_AUTHENTICATION, true)
+            }
+        )
+    }
+
+    private fun shouldSkipAuthentication() = intent.getBooleanExtra(SKIP_AUTHENTICATION, false)
+
+    private fun loadRootAllMedia() {
+        refreshState = true
+        getCachedMedia("", mIsGetVideoContentIntent && !mIsGetImageContentIntent, mIsGetImageContentIntent && !mIsGetVideoContentIntent) {
+            if (it.isNotEmpty()) {
+                rootMedia = it.clone() as ArrayList<ThumbnailItem>
+                applySearch(searchQuery)
+            }
+            rootMediaFetcher?.stopFetching()
+            rootMediaFetcher = GetMediaAsynctask(
+                context = applicationContext,
+                mPath = "",
+                isPickImage = mIsGetImageContentIntent && !mIsGetVideoContentIntent,
+                isPickVideo = mIsGetVideoContentIntent && !mIsGetImageContentIntent,
+                showAll = true,
+            ) { media ->
+                rootMedia = media.clone() as ArrayList<ThumbnailItem>
+                refreshState = false
+                applySearch(searchQuery)
+                layoutRevision++
+            }
+            rootMediaFetcher!!.execute()
+        }
+    }
+
+    private fun applySearch(text: String) {
+        val generation = ++searchGeneration
+        if (rootDestination == RootDestination.FOLDERS) {
+            setupAdapter(mDirs, text)
+            return
+        }
+        ensureBackgroundThread {
+            val filtered = rootMedia.filter { it is Medium && it.name.contains(text, true) }
+            if (generation != searchGeneration) return@ensureBackgroundThread
+            val withSections = if (text.isEmpty()) rootMedia else filtered
+            runOnUiThread {
+                if (generation != searchGeneration) return@runOnUiThread
+                if (withSections.isEmpty() && !refreshState) {
+                    emptyTitleState = getString(org.fossify.commons.R.string.no_items_found)
+                    emptyBodyState = getString(R.string.no_media_with_filters)
+                    emptyActionState = null
+                    emptyActionCallback = null
+                } else {
+                    emptyTitleState = null
+                    emptyBodyState = null
+                }
+                displayedMedia = if (text.isEmpty()) rootMedia else filtered
+                layoutRevision++
+            }
+        }
     }
 
     private fun handleMediaPermissions(callback: (() -> Unit)? = null) {
@@ -304,101 +891,47 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
 
     override fun onResume() {
         super.onResume()
-        updateMenuColors()
-        binding.directoriesCoordinator.setBackgroundColor(getProperBackgroundColor())
-        val leadColor = if (isDynamicTheme()) {
-            getColor(R.color.expressive_lead)
-        } else {
-            ColorUtils.blendARGB(getProperBackgroundColor(), getProperPrimaryColor(), 0.14f)
-        }
-        binding.browseFeature.backgroundTintList = ColorStateList.valueOf(leadColor)
-        binding.browseHeading.setTextColor(leadColor.getContrastColor())
-        val selectedModeColor = ColorUtils.setAlphaComponent(
-            getProperPrimaryColor().takeIf { ColorUtils.calculateContrast(it, getColor(R.color.expressive_mode_surface)) >= 3.0 }
-                ?: getColor(R.color.expressive_mode_fallback),
-            255
-        )
-        val modeBackground = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(
-                selectedModeColor,
-                android.graphics.Color.TRANSPARENT
-            )
-        )
-        val modeText = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(
-                if (ColorUtils.calculateContrast(Color.BLACK, selectedModeColor) >= 4.5) Color.BLACK else Color.WHITE,
-                getColor(R.color.expressive_mode_unselected_ink)
-            )
-        )
-        binding.browseFoldersMode.backgroundTintList = modeBackground
-        binding.browseAllMode.backgroundTintList = modeBackground
-        binding.browseFoldersMode.setTextColor(modeText)
-        binding.browseAllMode.setTextColor(modeText)
         config.isThirdPartyIntent = false
         mDateFormat = config.dateFormat
         mTimeFormat = getTimeFormat()
 
-        refreshMenuItems()
-
-        if (mStoredAnimateGifs != config.animateGifs) {
-            getRecyclerAdapter()?.updateAnimateGifs(config.animateGifs)
-        }
-
-        if (mStoredCropThumbnails != config.cropThumbnails) {
-            getRecyclerAdapter()?.updateCropThumbnails(config.cropThumbnails)
+        if (mStoredAnimateGifs != config.animateGifs || mStoredCropThumbnails != config.cropThumbnails) {
+            layoutRevision++
         }
 
         if (mStoredScrollHorizontally != config.scrollHorizontally) {
             mLoadedInitialPhotos = false
-            binding.directoriesGrid.adapter = null
+            layoutRevision++
             getDirectories()
         }
 
         if (mStoredTextColor != getProperTextColor()) {
-            getRecyclerAdapter()?.updateTextColor(getProperTextColor())
+            layoutRevision++
         }
 
         val primaryColor = getProperPrimaryColor()
         if (mStoredPrimaryColor != primaryColor) {
-            getRecyclerAdapter()?.updatePrimaryColor()
+            layoutRevision++
         }
 
         val styleString =
             "${config.folderStyle}${config.showFolderMediaCount}${config.limitFolderTitle}"
         if (mStoredStyleString != styleString) {
-            setupAdapter(mDirs, forceRecreate = true)
+            setupAdapter(mDirs, searchQuery, forceRecreate = true)
         }
 
-        binding.directoriesFastscroller.updateColors(primaryColor)
-        binding.directoriesRefreshLayout.isEnabled = config.enablePullToRefresh
-        getRecyclerAdapter()?.apply {
-            dateFormat = config.dateFormat
-            timeFormat = getTimeFormat()
-        }
-
-        binding.directoriesEmptyPlaceholder.setTextColor(getProperTextColor())
-        binding.directoriesEmptyPlaceholder2.setTextColor(primaryColor)
-        binding.directoriesSwitchSearching.setTextColor(primaryColor)
-        binding.directoriesSwitchSearching.underlineText()
-        binding.directoriesEmptyPlaceholder2.bringToFront()
-
-        if (!binding.mainMenu.isSearchOpen) {
-            refreshMenuItems()
-            tryLoadGallery()
-        }
-
-        if (config.searchAllFilesByDefault) {
-            binding.mainMenu.updateHintText(getString(org.fossify.commons.R.string.search_files))
-        } else {
-            binding.mainMenu.updateHintText(getString(org.fossify.commons.R.string.search_folders))
+        if (!isSearchActive) {
+            if (rootDestination == RootDestination.ALL_MEDIA) {
+                if (rootMedia.isEmpty()) loadRootAllMedia()
+            } else {
+                tryLoadGallery()
+            }
         }
     }
 
     override fun onPause() {
         super.onPause()
-        binding.directoriesRefreshLayout.isRefreshing = false
+        refreshState = false
         mIsGettingDirs = false
         storeStateVariables()
         mLastMediaHandler.removeCallbacksAndMessages(null)
@@ -429,8 +962,9 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             mTempShowHiddenHandler.removeCallbacksAndMessages(null)
             removeTempFolder()
             unregisterFileUpdateListener()
+            rootMediaFetcher?.stopFetching()
 
-            if (!config.showAll) {
+            if (rootDestination != RootDestination.ALL_MEDIA) {
                 mLastMediaFetcher?.shouldStop = true
                 GalleryDatabase.destroyInstance()
             }
@@ -438,8 +972,10 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     }
 
     override fun onBackPressedCompat(): Boolean {
-        return if (binding.mainMenu.isSearchOpen) {
-            binding.mainMenu.closeSearch()
+        return if (isSearchActive || searchQuery.isNotEmpty()) {
+            isSearchActive = false
+            searchQuery = ""
+            applySearch("")
             true
         } else if (config.groupDirectSubfolders) {
             if (mCurrentPathPrefix.isEmpty()) {
@@ -448,8 +984,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             } else {
                 mOpenedSubfolders.removeAt(mOpenedSubfolders.lastIndex)
                 mCurrentPathPrefix = mOpenedSubfolders.last()
-                refreshMenuItems()
-                setupAdapter(mDirs)
+                setupAdapter(mDirs, "")
                 true
             }
         } else {
@@ -492,122 +1027,6 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         }
         super.onActivityResult(requestCode, resultCode, resultData)
     }
-
-    private fun refreshMenuItems() {
-        val showBrowseModeSwitch = updateBrowseModeSwitch()
-        if (!mIsThirdPartyIntent) {
-            binding.mainMenu.requireToolbar().menu.apply {
-                findItem(R.id.show_all).isVisible = !showBrowseModeSwitch
-                findItem(R.id.column_count).isVisible = config.viewTypeFolders == VIEW_TYPE_GRID
-                findItem(R.id.set_as_default_folder).isVisible = !config.defaultFolder.isEmpty()
-                findItem(R.id.open_recycle_bin).isVisible =
-                    config.useRecycleBin && !config.showRecycleBinAtFolders
-                findItem(R.id.more_apps_from_us).isVisible =
-                    resources.getBoolean(org.fossify.commons.R.bool.is_google_play_build)
-            }
-        }
-
-        binding.mainMenu.requireToolbar().menu.apply {
-            findItem(R.id.temporarily_show_hidden).isVisible = !config.shouldShowHidden
-            findItem(R.id.stop_showing_hidden).isVisible =
-                (!isRPlus() || isExternalStorageManager()) && config.temporarilyShowHidden
-
-            findItem(R.id.temporarily_show_excluded).isVisible = !config.temporarilyShowExcluded
-            findItem(R.id.stop_showing_excluded).isVisible = config.temporarilyShowExcluded
-        }
-    }
-
-    private fun updateBrowseModeSwitch(): Boolean {
-        val show = !mIsThirdPartyIntent && mCurrentPathPrefix.isEmpty() &&
-            !config.temporarilyShowHidden && !config.temporarilyShowExcluded && !binding.mainMenu.isSearchOpen
-        binding.browseModeInsetWrapper.beVisibleIf(show)
-        binding.browseModeSwitch.beVisibleIf(show)
-
-        if (show) {
-            binding.browseModeSwitch.doOnLayout {
-                val margin = (binding.browseModeSwitch.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
-                updateDirectoriesGridBottomClearance(
-                    if (binding.browseModeSwitch.visibility == View.VISIBLE) binding.browseModeSwitch.height + margin else 0
-                )
-            }
-        } else {
-            updateDirectoriesGridBottomClearance(0)
-        }
-        return show
-    }
-
-    private fun updateDirectoriesGridBottomClearance(clearance: Int) {
-        val grid = binding.directoriesGrid
-        val basePadding = grid.ensureBasePadding()
-        val nextBaseBottom = mDirectoriesGridBaseBottomPadding + clearance
-        val paddingChange = nextBaseBottom - basePadding[3]
-        if (paddingChange != 0) {
-            // Commons reapplies insets from this base, so include the measured footer clearance here.
-            basePadding[3] = nextBaseBottom
-            grid.setPaddingRelative(
-                grid.paddingStart,
-                grid.paddingTop,
-                grid.paddingEnd,
-                grid.paddingBottom + paddingChange
-            )
-        }
-    }
-
-    private fun setupOptionsMenu() {
-        val menuId = if (mIsThirdPartyIntent) {
-            R.menu.menu_main_intent
-        } else {
-            R.menu.menu_main
-        }
-
-        binding.mainMenu.requireToolbar().inflateMenu(menuId)
-        binding.mainMenu.toggleHideOnScroll(!config.scrollHorizontally)
-        binding.mainMenu.setupMenu()
-
-        binding.mainMenu.onSearchOpenListener = {
-            refreshMenuItems()
-            if (config.searchAllFilesByDefault) {
-                launchSearchActivity()
-            }
-        }
-        binding.mainMenu.onSearchClosedListener = { refreshMenuItems() }
-
-        binding.mainMenu.onSearchTextChangedListener = { text ->
-            setupAdapter(mDirsIgnoringSearch, text)
-            binding.directoriesRefreshLayout.isEnabled =
-                text.isEmpty() && config.enablePullToRefresh
-            binding.directoriesSwitchSearching.beVisibleIf(text.isNotEmpty())
-        }
-
-        binding.mainMenu.requireToolbar().setOnMenuItemClickListener { menuItem ->
-            when (menuItem.itemId) {
-                R.id.sort -> showSortingDialog()
-                R.id.filter -> showFilterMediaDialog()
-                R.id.open_camera -> launchCamera()
-                R.id.show_all -> showAllMedia()
-                R.id.change_view_type -> changeViewType()
-                R.id.temporarily_show_hidden -> tryToggleTemporarilyShowHidden()
-                R.id.stop_showing_hidden -> tryToggleTemporarilyShowHidden()
-                R.id.temporarily_show_excluded -> tryToggleTemporarilyShowExcluded()
-                R.id.stop_showing_excluded -> tryToggleTemporarilyShowExcluded()
-                R.id.create_new_folder -> createNewFolder()
-                R.id.open_recycle_bin -> openRecycleBin()
-                R.id.column_count -> changeColumnCount()
-                R.id.set_as_default_folder -> setAsDefaultFolder()
-                R.id.more_apps_from_us -> launchMoreAppsFromUsIntent()
-                R.id.settings -> launchSettings()
-                R.id.about -> launchAbout()
-                else -> return@setOnMenuItemClickListener false
-            }
-            return@setOnMenuItemClickListener true
-        }
-    }
-
-    private fun updateMenuColors() {
-        binding.mainMenu.updateColors()
-    }
-
-    private fun getRecyclerAdapter() = binding.directoriesGrid.adapter as? DirectoryAdapter
 
     private fun storeStateVariables() {
         mStoredTextColor = getProperTextColor()
@@ -698,13 +1117,11 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             checkOTGPath()
             checkDefaultSpamFolders()
 
-            if (config.showAll) {
-                showAllMedia()
+            if (rootDestination == RootDestination.ALL_MEDIA) {
+                loadRootAllMedia()
             } else {
                 getDirectories()
             }
-
-            setupLayoutManager()
         }
     }
 
@@ -728,15 +1145,29 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         Intent(this, SearchActivity::class.java).apply {
             startActivity(this)
         }
+        isSearchActive = false
+        searchQuery = ""
+    }
 
-        binding.mainMenu.postDelayed({
-            binding.mainMenu.closeSearch()
-        }, 500)
+    private fun toggleFilenameVisibility() {
+        config.displayFileNames = !config.displayFileNames
+        layoutRevision++
+    }
+
+    private fun startSlideshow() {
+        val item = rootMedia.firstOrNull { it is Medium } as? Medium ?: return
+        hideKeyboard()
+        Intent(this, ViewPagerActivity::class.java).apply {
+            putExtra(SKIP_AUTHENTICATION, true)
+            putExtra(PATH, item.path)
+            putExtra(SHOW_ALL, true)
+            putExtra(SLIDESHOW_START_ON_ENTER, true)
+            startActivity(this)
+        }
     }
 
     private fun showSortingDialog() {
         ChangeSortingDialog(this, true, false) {
-            binding.directoriesGrid.adapter = null
             if (config.directorySorting and SORT_BY_DATE_MODIFIED != 0 || config.directorySorting and SORT_BY_DATE_TAKEN != 0) {
                 getDirectories()
             } else {
@@ -745,40 +1176,32 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                 }
             }
 
-            getRecyclerAdapter()?.directorySorting = config.directorySorting
         }
     }
 
     private fun showFilterMediaDialog() {
         FilterMediaDialog(this) {
             mShouldStopFetching = true
-            binding.directoriesRefreshLayout.isRefreshing = true
-            binding.directoriesGrid.adapter = null
+            refreshState = true
             getDirectories()
         }
     }
 
     private fun showAllMedia() {
-        config.showAll = true
-        Intent(this, MediaActivity::class.java).apply {
-            putExtra(DIRECTORY, "")
+        switchRoot(RootDestination.ALL_MEDIA)
+    }
 
-            if (mIsThirdPartyIntent) {
-                handleMediaIntent(this)
-            } else {
-                hideKeyboard()
-                startActivity(this)
-                finish()
-            }
+    private fun showGroupByDialog() {
+        org.fossify.gallery.dialogs.ChangeGroupingDialog(this, SHOW_ALL) {
+            rootMedia = emptyList()
+            loadRootAllMedia()
         }
     }
 
     private fun changeViewType() {
         ChangeViewTypeDialog(this, true) {
-            refreshMenuItems()
-            setupLayoutManager()
-            binding.directoriesGrid.adapter = null
-            setupAdapter(getRecyclerAdapter()?.dirs ?: mDirs)
+            layoutRevision++
+            setupAdapter(getCurrentlyDisplayedDirs())
         }
     }
 
@@ -799,9 +1222,8 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     private fun toggleTemporarilyShowHidden(show: Boolean) {
         mLoadedInitialPhotos = false
         config.temporarilyShowHidden = show
-        binding.directoriesGrid.adapter = null
+        layoutRevision++
         getDirectories()
-        refreshMenuItems()
     }
 
     private fun tryToggleTemporarilyShowExcluded() {
@@ -817,9 +1239,8 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     private fun toggleTemporarilyShowExcluded(show: Boolean) {
         mLoadedInitialPhotos = false
         config.temporarilyShowExcluded = show
-        binding.directoriesGrid.adapter = null
+        layoutRevision++
         getDirectories()
-        refreshMenuItems()
     }
 
     override fun deleteFolders(folders: ArrayList<File>) {
@@ -921,82 +1342,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     }
 
     private fun setupLayoutManager() {
-        if (config.viewTypeFolders == VIEW_TYPE_GRID) {
-            setupGridLayoutManager()
-        } else {
-            setupListLayoutManager()
-        }
-
-        (binding.directoriesRefreshLayout.layoutParams as RelativeLayout.LayoutParams)
-            .addRule(RelativeLayout.BELOW, R.id.directories_switch_searching)
-    }
-
-    private fun setupGridLayoutManager() {
-        val layoutManager = binding.directoriesGrid.layoutManager as MyGridLayoutManager
-        val gridEdgePadding = resources.getDimensionPixelSize(R.dimen.browse_grid_edge_padding)
-        binding.directoriesGrid.setPaddingRelative(
-            gridEdgePadding,
-            binding.directoriesGrid.paddingTop,
-            gridEdgePadding,
-            binding.directoriesGrid.paddingBottom
-        )
-        if (config.scrollHorizontally) {
-            layoutManager.orientation = RecyclerView.HORIZONTAL
-            binding.directoriesRefreshLayout.layoutParams =
-                RelativeLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-        } else {
-            layoutManager.orientation = RecyclerView.VERTICAL
-            binding.directoriesRefreshLayout.layoutParams =
-                RelativeLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-        }
-
-        layoutManager.spanCount = config.dirColumnCnt
-    }
-
-    private fun setupListLayoutManager() {
-        val layoutManager = binding.directoriesGrid.layoutManager as MyGridLayoutManager
-        binding.directoriesGrid.setPaddingRelative(
-            0,
-            binding.directoriesGrid.paddingTop,
-            0,
-            binding.directoriesGrid.paddingBottom
-        )
-        layoutManager.spanCount = 1
-        layoutManager.orientation = RecyclerView.VERTICAL
-        binding.directoriesRefreshLayout.layoutParams = RelativeLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        mZoomListener = null
-    }
-
-    private fun initZoomListener() {
-        if (config.viewTypeFolders == VIEW_TYPE_GRID) {
-            val layoutManager = binding.directoriesGrid.layoutManager as MyGridLayoutManager
-            mZoomListener = object : MyRecyclerView.MyZoomListener {
-                override fun zoomIn() {
-                    if (layoutManager.spanCount > 1) {
-                        reduceColumnCount()
-                        getRecyclerAdapter()?.finishActMode()
-                    }
-                }
-
-                override fun zoomOut() {
-                    if (layoutManager.spanCount < MAX_COLUMN_COUNT) {
-                        increaseColumnCount()
-                        getRecyclerAdapter()?.finishActMode()
-                    }
-                }
-            }
-        } else {
-            mZoomListener = null
-        }
+        layoutRevision++
     }
 
     private fun createNewFolder() {
@@ -1023,34 +1369,37 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             )
         }
 
-        val currentColumnCount =
-            (binding.directoriesGrid.layoutManager as MyGridLayoutManager).spanCount
+        val allMedia = rootDestination == RootDestination.ALL_MEDIA
+        val currentColumnCount = if (allMedia) config.mediaColumnCnt else config.dirColumnCnt
         RadioGroupDialog(this, items, currentColumnCount) {
             val newColumnCount = it as Int
             if (currentColumnCount != newColumnCount) {
-                config.dirColumnCnt = newColumnCount
+                if (allMedia) config.mediaColumnCnt = newColumnCount else config.dirColumnCnt = newColumnCount
                 columnCountChanged()
             }
         }
     }
 
     private fun increaseColumnCount() {
-        config.dirColumnCnt += 1
+        if (rootDestination == RootDestination.ALL_MEDIA) {
+            config.mediaColumnCnt += 1
+        } else {
+            config.dirColumnCnt += 1
+        }
         columnCountChanged()
     }
 
     private fun reduceColumnCount() {
-        config.dirColumnCnt -= 1
+        if (rootDestination == RootDestination.ALL_MEDIA) {
+            config.mediaColumnCnt -= 1
+        } else {
+            config.dirColumnCnt -= 1
+        }
         columnCountChanged()
     }
 
     private fun columnCountChanged() {
-        (binding.directoriesGrid.layoutManager as MyGridLayoutManager).spanCount =
-            config.dirColumnCnt
-        refreshMenuItems()
-        getRecyclerAdapter()?.apply {
-            notifyItemRangeChanged(0, dirs.size)
-        }
+        layoutRevision++
     }
 
     private fun isPickImageIntent(intent: Intent): Boolean {
@@ -1441,9 +1790,10 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             if (isPlaceholderVisible) {
                 isPlaceholderVisible = false
                 runOnUiThread {
-                    binding.directoriesEmptyPlaceholder.beGone()
-                    binding.directoriesEmptyPlaceholder2.beGone()
-                    binding.directoriesFastscroller.beVisible()
+                    emptyTitleState = null
+                    emptyBodyState = null
+                    emptyActionState = null
+                    emptyActionCallback = null
                 }
             }
 
@@ -1477,7 +1827,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         }
 
         runOnUiThread {
-            binding.directoriesRefreshLayout.isRefreshing = false
+            refreshState = false
             checkPlaceholderVisibility(dirs)
         }
 
@@ -1511,7 +1861,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
 
     private fun setAsDefaultFolder() {
         config.defaultFolder = ""
-        refreshMenuItems()
+        layoutRevision++
     }
 
     private fun openDefaultFolder() {
@@ -1533,48 +1883,53 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
     }
 
     private fun checkPlaceholderVisibility(dirs: ArrayList<Directory>) {
-        binding.directoriesEmptyPlaceholder.beVisibleIf(dirs.isEmpty() && mLoadedInitialPhotos)
-        binding.directoriesEmptyPlaceholder2.beVisibleIf(dirs.isEmpty() && mLoadedInitialPhotos)
+        if (rootDestination != RootDestination.FOLDERS) return
+        val visible = if (isSearchActive || searchQuery.isNotEmpty()) {
+            dirs.filter { it.name.contains(searchQuery, true) }
+        } else {
+            dirs
+        }
+        if (visible.isNotEmpty() || !mLoadedInitialPhotos) {
+            emptyTitleState = null
+            emptyBodyState = null
+            emptyActionState = null
+            emptyActionCallback = null
+            return
+        }
 
-        if (binding.mainMenu.isSearchOpen) {
-            binding.directoriesEmptyPlaceholder.text =
-                getString(org.fossify.commons.R.string.no_items_found)
-            binding.directoriesEmptyPlaceholder2.beGone()
-        } else if (dirs.isEmpty() && config.filterMedia == getDefaultFileFilter()) {
+        if (isSearchActive || searchQuery.isNotEmpty()) {
+            emptyTitleState = getString(org.fossify.commons.R.string.no_items_found)
+            emptyBodyState = null
+            emptyActionState = null
+            emptyActionCallback = null
+        } else if (config.filterMedia == getDefaultFileFilter()) {
             if (isRPlus() && !isExternalStorageManager()) {
-                binding.directoriesEmptyPlaceholder.text =
-                    getString(org.fossify.commons.R.string.no_items_found)
-                binding.directoriesEmptyPlaceholder2.beGone()
+                emptyTitleState = getString(org.fossify.commons.R.string.no_items_found)
+                emptyBodyState = null
+                emptyActionState = null
+                emptyActionCallback = null
             } else {
-                binding.directoriesEmptyPlaceholder.text = getString(R.string.no_media_add_included)
-                binding.directoriesEmptyPlaceholder2.text = getString(R.string.add_folder)
-            }
-
-            binding.directoriesEmptyPlaceholder2.setOnClickListener {
-                showAddIncludedFolderDialog {
-                    refreshItems()
+                emptyTitleState = getString(R.string.no_media_add_included)
+                emptyBodyState = null
+                emptyActionState = getString(R.string.add_folder)
+                emptyActionCallback = {
+                    showAddIncludedFolderDialog { refreshItems() }
                 }
             }
         } else {
-            binding.directoriesEmptyPlaceholder.text = getString(R.string.no_media_with_filters)
-            binding.directoriesEmptyPlaceholder2.text =
-                getString(R.string.change_filters_underlined)
-
-            binding.directoriesEmptyPlaceholder2.setOnClickListener {
-                showFilterMediaDialog()
-            }
+            emptyTitleState = getString(R.string.no_media_with_filters)
+            emptyBodyState = null
+            emptyActionState = getString(R.string.change_filters_underlined)
+            emptyActionCallback = { showFilterMediaDialog() }
         }
-
-        binding.directoriesEmptyPlaceholder2.underlineText()
-        binding.directoriesFastscroller.beVisibleIf(binding.directoriesEmptyPlaceholder.isGone())
     }
 
     private fun setupAdapter(
         dirs: ArrayList<Directory>,
-        textToSearch: String = binding.mainMenu.getCurrentQuery(),
+        textToSearch: String = searchQuery,
         forceRecreate: Boolean = false
     ) {
-        val currAdapter = binding.directoriesGrid.adapter
+        mDirsIgnoringSearch = dirs
         val distinctDirs = dirs
             .distinctBy { it.path.getDistinctPath() }
             .toMutableList() as ArrayList<Directory>
@@ -1586,64 +1941,19 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
             currentPathPrefix = mCurrentPathPrefix
         ).clone() as ArrayList<Directory>
 
-        if (currAdapter == null || forceRecreate) {
-            mDirsIgnoringSearch = dirs
-            initZoomListener()
-            DirectoryAdapter(
-                this,
-                dirsToShow,
-                this,
-                binding.directoriesGrid,
-                isPickIntent(intent) || isGetAnyContentIntent(intent),
-                binding.directoriesRefreshLayout
-            ) {
-                val clickedDir = it as Directory
-                val path = clickedDir.path
-                if (clickedDir.subfoldersCount == 1 || !config.groupDirectSubfolders) {
-                    if (path != config.tempFolderPath) {
-                        itemClicked(path)
-                    }
-                } else {
-                    mCurrentPathPrefix = path
-                    mOpenedSubfolders.add(path)
-                    refreshMenuItems()
-                    setupAdapter(mDirs, "")
-                }
-            }.apply {
-                setupZoomListener(mZoomListener)
-                runOnUiThread {
-                    binding.directoriesGrid.adapter = this
-                    setupScrollDirection()
-
-                    if (config.viewTypeFolders == VIEW_TYPE_LIST && areSystemAnimationsEnabled) {
-                        binding.directoriesGrid.scheduleLayoutAnimation()
-                    }
-                }
-            }
-        } else {
-            runOnUiThread {
-                if (textToSearch.isNotEmpty()) {
-                    dirsToShow = dirsToShow
-                        .filter { it.name.contains(textToSearch, true) }
-                        .sortedBy { !it.name.startsWith(textToSearch, true) }
-                        .toMutableList() as ArrayList
-                }
-                checkPlaceholderVisibility(dirsToShow)
-
-                (binding.directoriesGrid.adapter as? DirectoryAdapter)?.updateDirs(dirsToShow)
-            }
+        if (textToSearch.isNotEmpty()) {
+            dirsToShow = dirsToShow
+                .filter { it.name.contains(textToSearch, true) }
+                .sortedBy { !it.name.startsWith(textToSearch, true) }
+                .toMutableList() as ArrayList
         }
 
-        // recyclerview sometimes becomes empty at init/update, triggering an invisible refresh like this seems to work fine
-        binding.directoriesGrid.postDelayed({
-            binding.directoriesGrid.scrollBy(0, 0)
-        }, 500)
-    }
-
-    private fun setupScrollDirection() {
-        val scrollHorizontally =
-            config.scrollHorizontally && config.viewTypeFolders == VIEW_TYPE_GRID
-        binding.directoriesFastscroller.setScrollVertically(!scrollHorizontally)
+        if (forceRecreate) {
+            layoutRevision++
+        }
+        checkPlaceholderVisibility(dirsToShow)
+        displayedDirs = dirsToShow
+        layoutRevision++
     }
 
     private fun checkInvalidDirectories(dirs: ArrayList<Directory>) {
@@ -1703,7 +2013,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         }
     }
 
-    private fun getCurrentlyDisplayedDirs() = getRecyclerAdapter()?.dirs ?: ArrayList()
+    private fun getCurrentlyDisplayedDirs() = ArrayList(displayedDirs)
 
     private fun setupLatestMediaId() {
         ensureBackgroundThread {
@@ -1847,5 +2157,25 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         arrayListOf<Release>().apply {
             checkWhatsNew(this, BuildConfig.VERSION_CODE)
         }
+    }
+
+    override fun tryDeleteFiles(fileDirItems: ArrayList<FileDirItem>, skipRecycleBin: Boolean) {
+        val filtered = fileDirItems.filter { it.path.isMediaFile() } as ArrayList
+        if (filtered.isEmpty()) return
+        deleteFiles(filtered) {
+            if (!it) {
+                toast(org.fossify.commons.R.string.unknown_error_occurred)
+                return@deleteFiles
+            }
+            loadRootAllMedia()
+        }
+    }
+
+    override fun selectedPaths(paths: ArrayList<String>) {
+        // Root browsing is not a picker; selection is handled by the concrete activity.
+    }
+
+    override fun updateMediaGridDecoration(media: ArrayList<ThumbnailItem>) {
+        layoutRevision++
     }
 }

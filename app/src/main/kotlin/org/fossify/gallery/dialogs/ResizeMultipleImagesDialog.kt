@@ -1,12 +1,29 @@
 package org.fossify.gallery.dialogs
 
 import android.graphics.Point
-import androidx.appcompat.app.AlertDialog
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import org.fossify.commons.activities.BaseSimpleActivity
-import org.fossify.commons.extensions.*
+import org.fossify.commons.extensions.getParentPath
+import org.fossify.commons.extensions.showErrorToast
+import org.fossify.commons.extensions.toast
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.gallery.R
-import org.fossify.gallery.databinding.DialogResizeMultipleImagesBinding
 import org.fossify.gallery.extensions.ensureWriteAccess
 import org.fossify.gallery.extensions.rescanPathsAndUpdateLastModified
 import org.fossify.gallery.extensions.resizeImage
@@ -22,50 +39,67 @@ class ResizeMultipleImagesDialog(
     private val callback: () -> Unit
 ) {
 
-    private var dialog: AlertDialog? = null
-    private val binding = DialogResizeMultipleImagesBinding.inflate(activity.layoutInflater)
-    private val progressView = binding.resizeProgress
-    private val resizeFactorEditText = binding.resizeFactorEditText
-
     init {
-        resizeFactorEditText.setText(DEFAULT_RESIZE_FACTOR)
-        progressView.apply {
-            max = imagePaths.size
-            setIndicatorColor(activity.getProperPrimaryColor())
-        }
+        activity.showGalleryComposeDialog { dismiss ->
+            var factorText by remember { mutableStateOf(DEFAULT_RESIZE_FACTOR) }
+            var running by remember { mutableStateOf(false) }
+            var progress by remember { mutableIntStateOf(0) }
 
-        activity.getAlertDialogBuilder()
-            .setPositiveButton(org.fossify.commons.R.string.ok, null)
-            .setNegativeButton(org.fossify.commons.R.string.cancel, null)
-            .apply {
-                activity.setupDialogStuff(binding.root, this, R.string.resize_multiple_images) { alertDialog ->
-                    dialog = alertDialog
-                    alertDialog.showKeyboard(resizeFactorEditText)
-
-                    val positiveButton = alertDialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                    val negativeButton = alertDialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-                    positiveButton.setOnClickListener {
-                        val resizeFactorText = resizeFactorEditText.text?.toString()
-                        if (resizeFactorText.isNullOrEmpty() || resizeFactorText.toInt() !in 10..90) {
-                            activity.toast(R.string.resize_factor_error)
-                            return@setOnClickListener
-                        }
-
-                        val resizeFactor = resizeFactorText.toFloat().div(100)
-
-                        alertDialog.setCanceledOnTouchOutside(false)
-                        arrayOf(binding.resizeFactorInputLayout, positiveButton, negativeButton).forEach {
-                            it.isEnabled = false
-                            it.alpha = 0.6f
-                        }
-                        resizeImages(resizeFactor)
+            ExpressiveDialog(
+                onDismissRequest = dismiss,
+                title = stringResource(R.string.resize_multiple_images),
+                properties = DialogProperties(
+                    dismissOnBackPress = !running,
+                    dismissOnClickOutside = !running,
+                ),
+                confirmEnabled = !running,
+                dismissEnabled = !running,
+                onConfirm = {
+                    val value = factorText.toIntOrNull()
+                    if (factorText.isEmpty() || value == null || value !in 10..90) {
+                        activity.toast(R.string.resize_factor_error)
+                    } else {
+                        running = true
+                        progress = 0
+                        resizeImages(
+                            value / 100f,
+                            onProgress = { progress = it },
+                            onFinished = {
+                                dismiss()
+                                callback.invoke()
+                            },
+                        )
                     }
+                },
+                onDismissClick = dismiss,
+            ) {
+                if (running) {
+                    LinearProgressIndicator(
+                        progress = { progress.toFloat() / imagePaths.size.coerceAtLeast(1) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
+                OutlinedTextField(
+                    value = factorText,
+                    onValueChange = { factorText = it.filter(Char::isDigit).take(2) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    enabled = !running,
+                    label = { Text(stringResource(R.string.resize_factor)) },
+                    suffix = { Text("%") },
+                    supportingText = { Text(stringResource(R.string.resize_factor_info)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
             }
+        }
     }
 
-    private fun resizeImages(factor: Float) {
-        progressView.show()
+    private fun resizeImages(factor: Float, onProgress: (Int) -> Unit, onFinished: () -> Unit) {
         with(activity) {
             val newSizes = imageSizes.map {
                 val width = (it.x * factor).roundToInt()
@@ -90,7 +124,7 @@ class ResizeMultipleImagesDialog(
                                     pathsToRescan.add(path)
                                     pathLastModifiedMap[path] = lastModified
                                     runOnUiThread {
-                                        progressView.progress = i + 1
+                                        onProgress(i + 1)
                                     }
                                 }
                             }
@@ -110,8 +144,7 @@ class ResizeMultipleImagesDialog(
 
                     rescanPathsAndUpdateLastModified(pathsToRescan, pathLastModifiedMap) {
                         activity.runOnUiThread {
-                            dialog?.dismiss()
-                            callback.invoke()
+                            onFinished()
                         }
                     }
                 }

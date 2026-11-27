@@ -5,17 +5,45 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.scale
 import com.canhub.cropper.CropImageView
 import org.fossify.commons.dialogs.RadioGroupDialog
 import org.fossify.commons.extensions.checkAppSideloading
 import org.fossify.commons.extensions.toast
-import org.fossify.commons.extensions.viewBinding
-import org.fossify.commons.helpers.NavigationIcon
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.models.RadioItem
 import org.fossify.gallery.R
-import org.fossify.gallery.databinding.ActivitySetWallpaperBinding
+import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 
 class SetWallpaperActivity : BaseCropActivity() {
     companion object {
@@ -30,25 +58,24 @@ class SetWallpaperActivity : BaseCropActivity() {
 
     lateinit var uri: Uri
     lateinit var wallpaperManager: WallpaperManager
-
-    private val binding by viewBinding(ActivitySetWallpaperBinding::inflate)
+    private lateinit var cropView: CropImageView
 
     override val cropImageView: CropImageView
-        get() = binding.cropImageView
+        get() = cropView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(binding.root)
-        setupEdgeToEdge(
-            padBottomSystem = listOf(binding.activitySetWallpaperHolder)
-        )
-        setupBottomActions()
+        cropView = CropImageView(this)
+        setContent {
+            GalleryExpressiveTheme {
+                WallpaperContent()
+            }
+        }
 
         if (checkAppSideloading()) {
             return
         }
 
-        setupOptionsMenu()
         if (intent.data == null) {
             val pickIntent = Intent(applicationContext, MainActivity::class.java)
             pickIntent.action = Intent.ACTION_PICK
@@ -60,9 +87,62 @@ class SetWallpaperActivity : BaseCropActivity() {
         handleImage(intent)
     }
 
-    override fun onResume() {
-        super.onResume()
-        setupTopAppBar(binding.setWallpaperAppbar, NavigationIcon.Arrow)
+    @Composable
+    private fun WallpaperContent() {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { finish() }) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.cancel), tint = MaterialTheme.colorScheme.onSurface)
+                }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = { confirmWallpaper() }, shape = RoundedCornerShape(18.dp)) {
+                    Icon(Icons.Rounded.Check, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(getString(org.fossify.commons.R.string.save))
+                }
+            }
+
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 10.dp),
+                factory = { cropView },
+            )
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilledTonalButton(
+                    onClick = { changeAspectRatio() },
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.height(52.dp).weight(1f),
+                ) {
+                    Icon(Icons.Rounded.AspectRatio, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(getString(R.string.keep_aspect_ratio))
+                }
+                FilledTonalButton(
+                    onClick = { cropView.rotateImage(90) },
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.height(52.dp).weight(1f),
+                ) {
+                    Icon(Icons.Rounded.RotateRight, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(getString(R.string.rotate))
+                }
+            }
+            Box(Modifier.height(4.dp))
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, resultData: Intent?) {
@@ -76,17 +156,6 @@ class SetWallpaperActivity : BaseCropActivity() {
         super.onActivityResult(requestCode, resultCode, resultData)
     }
 
-    private fun setupOptionsMenu() {
-        binding.setWallpaperToolbar.setOnMenuItemClickListener { menuItem ->
-            when (menuItem.itemId) {
-                R.id.save -> confirmWallpaper()
-                R.id.allow_changing_aspect_ratio -> binding.cropImageView.clearAspectRatio()
-                else -> return@setOnMenuItemClickListener false
-            }
-            return@setOnMenuItemClickListener true
-        }
-    }
-
     private fun handleImage(intent: Intent) {
         uri = intent.data!!
         if (uri.scheme != "file" && uri.scheme != "content") {
@@ -96,21 +165,8 @@ class SetWallpaperActivity : BaseCropActivity() {
         }
 
         wallpaperManager = WallpaperManager.getInstance(applicationContext)
-        binding.cropImageView.apply {
-            setImageUriAsync(uri)
-        }
-
+        cropView.setImageUriAsync(uri)
         setupAspectRatio()
-    }
-
-    private fun setupBottomActions() {
-        binding.bottomSetWallpaperActions.bottomSetWallpaperAspectRatio.setOnClickListener {
-            changeAspectRatio()
-        }
-
-        binding.bottomSetWallpaperActions.bottomSetWallpaperRotate.setOnClickListener {
-            binding.cropImageView.rotateImage(90)
-        }
     }
 
     private fun setupAspectRatio() {
@@ -121,9 +177,9 @@ class SetWallpaperActivity : BaseCropActivity() {
         }
 
         when (aspectRatio) {
-            RATIO_PORTRAIT -> binding.cropImageView.setAspectRatio(heightToUse, widthToUse)
-            RATIO_LANDSCAPE -> binding.cropImageView.setAspectRatio(widthToUse, heightToUse)
-            else -> binding.cropImageView.setAspectRatio(widthToUse, widthToUse)
+            RATIO_PORTRAIT -> cropView.setAspectRatio(heightToUse, widthToUse)
+            RATIO_LANDSCAPE -> cropView.setAspectRatio(widthToUse, heightToUse)
+            else -> cropView.setAspectRatio(widthToUse, widthToUse)
         }
     }
 
@@ -136,7 +192,7 @@ class SetWallpaperActivity : BaseCropActivity() {
         val items = arrayListOf(
             RadioItem(WallpaperManager.FLAG_SYSTEM, getString(R.string.home_screen)),
             RadioItem(WallpaperManager.FLAG_LOCK, getString(R.string.lock_screen)),
-            RadioItem(WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK, getString(R.string.home_and_lock_screen))
+            RadioItem(WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK, getString(R.string.home_and_lock_screen)),
         )
 
         RadioGroupDialog(this, items) {

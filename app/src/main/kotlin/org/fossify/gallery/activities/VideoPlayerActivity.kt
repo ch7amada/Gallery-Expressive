@@ -30,8 +30,51 @@ import android.widget.RelativeLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
-import androidx.core.view.ViewCompat
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.ViewCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -92,6 +135,7 @@ import org.fossify.gallery.helpers.SHOW_NEXT_ITEM
 import org.fossify.gallery.helpers.SHOW_PREV_ITEM
 import org.fossify.gallery.helpers.VideoGestureCallbacks
 import org.fossify.gallery.helpers.VideoGestureHelper
+import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 import org.fossify.gallery.interfaces.PlaybackSpeedListener
 import java.text.DecimalFormat
 import kotlin.math.max
@@ -134,6 +178,14 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
     private lateinit var videoGestureHelper: VideoGestureHelper
 
     private val binding by viewBinding(ActivityVideoPlayerBinding::inflate)
+    private lateinit var videoHost: android.widget.FrameLayout
+    private var videoChromeVisible by mutableStateOf(true)
+    private var videoRevision by mutableIntStateOf(0)
+    private var playState by mutableStateOf(false)
+    private var positionState by mutableLongStateOf(0L)
+    private var durationState by mutableLongStateOf(0L)
+    private var speedState by mutableStateOf("1x")
+    private var mutedState by mutableStateOf(false)
 
     override val contentHolder: View
         get() = binding.videoPlayerHolder
@@ -143,8 +195,35 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
 
     public override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(binding.root)
+        videoHost = android.widget.FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        fun host(view: View, gravity: Int = android.view.Gravity.FILL) {
+            (view.parent as? android.view.ViewGroup)?.removeView(view)
+            val params = android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                gravity,
+            )
+            videoHost.addView(view, params)
+        }
+        host(binding.videoSurfaceFrame)
+        host(binding.videoBrightnessController, android.view.Gravity.START)
+        host(binding.videoVolumeController, android.view.Gravity.END)
+        host(binding.errorMessageHolder.root)
+        (binding.slideInfo.parent as? android.view.ViewGroup)?.removeView(binding.slideInfo)
+        videoHost.addView(
+            binding.slideInfo,
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.CENTER,
+            ),
+        )
         mPlaybackSpeedPill = binding.playbackSpeedPill
+        setContent {
+            GalleryExpressiveTheme {
+                VideoContent()
+            }
+        }
         mTouchSlop = (ViewConfiguration.get(this).scaledTouchSlop) / TOUCH_SLOP_DIVIDER
         videoGestureHelper = VideoGestureHelper(
             touchSlop = mTouchSlop,
@@ -234,6 +313,130 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
         }
     }
 
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    @Composable
+    private fun VideoContent() {
+        val revision = videoRevision
+        Box(Modifier.fillMaxSize().background(ComposeColor.Black)) {
+            AndroidView(modifier = Modifier.fillMaxSize(), factory = { videoHost })
+            if (videoChromeVisible) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 8.dp, end = 8.dp, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { finish() }) {
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.cancel), tint = ComposeColor.White)
+                    }
+                    Text(
+                        text = mUri?.let { getFilenameFromUri(it) } ?: "",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ComposeColor.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    var menuExpanded by androidx.compose.runtime.remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = ComposeColor.White)
+                        }
+                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            listOf(
+                                getString(org.fossify.commons.R.string.share) to { shareMediumPath(mUri!!.toString()) },
+                                getString(org.fossify.commons.R.string.open_with) to { openPath(mUri!!.toString(), true) },
+                                getString(R.string.force_portrait) to { toggleOrientation(SCREEN_ORIENTATION_PORTRAIT) },
+                                getString(R.string.force_landscape) to { toggleOrientation(SCREEN_ORIENTATION_LANDSCAPE) },
+                                getString(R.string.use_default_orientation) to { toggleOrientation(SCREEN_ORIENTATION_UNSPECIFIED) },
+                            ).forEach { (label, action) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                    menuExpanded = false
+                                    action()
+                                })
+                            }
+                        }
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 12.dp)
+                        .navigationBarsPadding()
+                        .padding(bottom = 10.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                    tonalElevation = 8.dp,
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = positionState.getFormattedDuration(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Slider(
+                                value = if (durationState > 0) positionState.toFloat() / durationState else 0f,
+                                onValueChange = {
+                                    mIsDragged = true
+                                    positionState = (it * durationState).toLong()
+                                },
+                                onValueChangeFinished = {
+                                    mIsDragged = false
+                                    setPosition(positionState)
+                                },
+                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                            )
+                            Text(
+                                text = durationState.getFormattedDuration(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (intent.getBooleanExtra(SHOW_PREV_ITEM, false)) {
+                                IconButton(onClick = { handlePrevFile() }) {
+                                    Icon(Icons.Rounded.SkipPrevious, contentDescription = getString(org.fossify.commons.R.string.previous))
+                                }
+                            }
+                            IconButton(onClick = { togglePlayPause(); videoRevision++ }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                Icon(
+                                    if (playState) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = getString(if (playState) R.string.pause_video else R.string.play_video),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            if (intent.getBooleanExtra(SHOW_NEXT_ITEM, false)) {
+                                IconButton(onClick = { handleNextFile() }) {
+                                    Icon(Icons.Rounded.SkipNext, contentDescription = getString(org.fossify.commons.R.string.next))
+                                }
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            IconButton(onClick = { showPlaybackSpeedPicker() }) {
+                                Text(speedState, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                            IconButton(onClick = {
+                                config.muteVideos = !config.muteVideos
+                                updatePlayerMuteState(showToast = true)
+                                videoRevision++
+                            }) {
+                                Icon(
+                                    if (mutedState || !mHasAudio) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                    contentDescription = getString(org.fossify.commons.R.string.no_sound),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         setVideoSize()
@@ -256,6 +459,7 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
     private fun initPlayer() {
         mUri = intent.data ?: return
         binding.videoToolbar.title = getFilenameFromUri(mUri!!)
+        videoRevision++
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
 
@@ -470,6 +674,8 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
             binding.bottomVideoTimeHolder.videoPlaybackSpeed.text =
                 "${DecimalFormat("#.##").format(config.playbackSpeed)}x"
             mDuration = mExoPlayer!!.duration
+            durationState = mDuration
+            playState = false
             binding.bottomVideoTimeHolder.videoSeekbar.max = mDuration.toInt()
             binding.bottomVideoTimeHolder.videoDuration.text = mDuration.getFormattedDuration()
             setPosition(mCurrTime)
@@ -510,6 +716,7 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
 
         mWasVideoStarted = true
         mIsPlaying = true
+        playState = true
         mExoPlayer?.playWhenReady = true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -522,6 +729,7 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
         }
 
         mIsPlaying = false
+        playState = false
         if (!didVideoEnd()) {
             mExoPlayer?.playWhenReady = false
         }
@@ -552,11 +760,13 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
             else -> R.drawable.ic_vector_speaker_on
         }
 
+        mutedState = !mHasAudio || isMuted
         binding.bottomVideoTimeHolder.videoToggleMute.setImageResource(drawableId)
     }
 
     private fun setPosition(milliseconds: Long) {
         mExoPlayer?.seekTo(milliseconds)
+        positionState = milliseconds
         binding.bottomVideoTimeHolder.videoSeekbar.progress = milliseconds.toInt()
         binding.bottomVideoTimeHolder.videoCurrTime.text = milliseconds.getFormattedDuration()
     }
@@ -575,6 +785,7 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
 
         clearLastVideoSavedProgress()
         mCurrTime = mExoPlayer!!.duration
+        positionState = mCurrTime
         binding.bottomVideoTimeHolder.videoSeekbar.progress =
             binding.bottomVideoTimeHolder.videoSeekbar.max
         binding.bottomVideoTimeHolder.videoCurrTime.text = mDuration.getFormattedDuration()
@@ -651,6 +862,7 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
 
     private fun fullscreenToggled(isFullScreen: Boolean) {
         mIsFullscreen = isFullScreen
+        videoChromeVisible = !isFullScreen
         if (isFullScreen) {
             hideSystemUI()
         } else {
@@ -717,6 +929,8 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
         @SuppressLint("SetTextI18n")
         binding.bottomVideoTimeHolder.videoPlaybackSpeed.text =
             "${DecimalFormat("#.##").format(speed)}x"
+        speedState = "${DecimalFormat("#.##").format(speed)}x"
+        videoRevision++
         mExoPlayer?.setPlaybackSpeed(speed)
     }
 
@@ -734,6 +948,7 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
             override fun run() {
                 if (mExoPlayer != null && !mIsDragged && mIsPlaying) {
                     mCurrTime = mExoPlayer!!.currentPosition
+                    positionState = mCurrTime
                     binding.bottomVideoTimeHolder.videoSeekbar.progress = mCurrTime.toInt()
                     binding.bottomVideoTimeHolder.videoCurrTime.text =
                         mCurrTime.getFormattedDuration()

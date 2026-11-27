@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gallery_appearance_theme">Theme</string>
+    <string name="gallery_appearance_color_palette">Color palette</string>
+    <string name="gallery_appearance_follow_system">Follow system</string>
+    <string name="gallery_appearance_palette_indigo">Indigo</string>
+    <string name="gallery_appearance_palette_teal">Teal</string>
+    <string name="gallery_appearance_palette_violet">Violet</string>
+    <string name="gallery_appearance_palette_plum">Plum</string>
+</resources>

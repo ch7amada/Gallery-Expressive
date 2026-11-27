@@ -6,8 +6,68 @@ import android.content.Intent
 import android.os.Bundle
 import android.text.TextUtils
 import android.widget.Toast
-import androidx.core.graphics.ColorUtils
-import androidx.core.view.ViewCompat
+import androidx.activity.compose.setContent
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import org.fossify.commons.dialogs.*
@@ -15,16 +75,52 @@ import org.fossify.commons.extensions.*
 import org.fossify.commons.helpers.*
 import org.fossify.commons.models.RadioItem
 import org.fossify.gallery.R
-import org.fossify.gallery.databinding.ActivitySettingsBinding
 import org.fossify.gallery.dialogs.*
 import org.fossify.gallery.extensions.*
 import org.fossify.gallery.helpers.*
 import org.fossify.gallery.models.AlbumCover
+import org.fossify.gallery.ui.dialogs.SettingsChoice
+import org.fossify.gallery.ui.dialogs.SettingsChoiceDialog
+import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
+import org.fossify.gallery.ui.theme.LocalGalleryAppearance
+import org.fossify.gallery.ui.theme.galleryColorScheme
+import org.fossify.commons.R as CommonsR
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Locale
 import kotlin.system.exitProcess
+
+private enum class AppearanceMenu { Theme, Palette }
+
+private val GalleryThemeMode.label: Int
+    get() = when (this) {
+        GalleryThemeMode.System -> R.string.gallery_appearance_follow_system
+        GalleryThemeMode.Dark -> CommonsR.string.dark_theme
+        GalleryThemeMode.Light -> CommonsR.string.light_theme
+    }
+
+private val GalleryThemePalette.label: Int
+    get() = when (this) {
+        GalleryThemePalette.System -> R.string.gallery_appearance_follow_system
+        GalleryThemePalette.Indigo -> R.string.gallery_appearance_palette_indigo
+        GalleryThemePalette.Teal -> R.string.gallery_appearance_palette_teal
+        GalleryThemePalette.Violet -> R.string.gallery_appearance_palette_violet
+        GalleryThemePalette.Plum -> R.string.gallery_appearance_palette_plum
+    }
+
+private val ThemeChoices = GalleryThemeMode.entries.map { SettingsChoice(it.ordinal, it.label) }
+private val PaletteChoices = GalleryThemePalette.entries.map { SettingsChoice(it.ordinal, it.label) }
+
+private class SettingSpec(
+    val title: () -> String,
+    val value: (() -> String?)? = null,
+    val checked: (() -> Boolean)? = null,
+    val visible: () -> Boolean = { true },
+    val onClick: () -> Unit,
+)
+
+private class SettingsGroup(val title: () -> String, val items: List<SettingSpec>)
 
 class SettingsActivity : SimpleActivity() {
     companion object {
@@ -34,169 +130,547 @@ class SettingsActivity : SimpleActivity() {
     }
 
     private var mRecycleBinContentSize = 0L
-    private val binding by viewBinding(ActivitySettingsBinding::inflate)
+    private var revision by mutableIntStateOf(0)
+    private var cacheSize by mutableStateOf("")
+    private var recycleBinSize by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(binding.root)
-        binding.settingsCoordinator.setBackgroundColor(getProperBackgroundColor())
-        binding.settingsAppbar.setBackgroundColor(getProperBackgroundColor())
-
-        setupEdgeToEdge(
-            padTopSystem = listOf(binding.settingsAppbar),
-            padBottomSystem = listOf(binding.settingsNestedScrollview)
-        )
-        setupMaterialScrollListener(binding.settingsNestedScrollview, binding.settingsAppbar)
+        setContent { GalleryExpressiveTheme { SettingsContent() } }
     }
 
     override fun onResume() {
         super.onResume()
-        setupTopAppBar(binding.settingsAppbar, NavigationIcon.Arrow)
-        setupSettingItems()
+        revision++
+        refreshSizes()
     }
 
-    private fun setupSettingItems() {
-        ViewCompat.setAccessibilityHeading(binding.settingsPageTitle, true)
-        binding.settingsPageTitle.setTextColor(getProperTextColor())
-        binding.settingsHolder.updateExpressiveSurfaces()
-        setupCustomizeColors()
-        setupUseEnglish()
-        setupLanguage()
-        setupChangeDateTimeFormat()
-        setupFileLoadingPriority()
-        setupManageIncludedFolders()
-        setupManageExcludedFolders()
-        setupManageHiddenFolders()
-        setupSearchAllFiles()
-        setupShowHiddenItems()
-        setupAutoplayVideos()
-        setupRememberLastVideo()
-        setupLoopVideos()
-        setupOpenVideosOnSeparateScreen()
-        setupOnVideoTap()
-        setupMaxBrightness()
-        setupUltraHdrRendering()
-        setupCropThumbnails()
-        setupAnimateGifs()
-        setupDarkBackground()
-        setupScrollHorizontally()
-        setupScreenRotation()
-        setupHideSystemUI()
-        setupHiddenItemPasswordProtection()
-        setupExcludedItemPasswordProtection()
-        setupAppPasswordProtection()
-        setupFileDeletionPasswordProtection()
-        setupDeleteEmptyFolders()
-        setupKeepScreenOn()
-        setupAllowPhotoGestures()
-        setupAllowVideoGestures()
-        setupAllowDownGesture()
-        setupAllowRotatingWithGestures()
-        setupShowNotch()
-        setupBottomActions()
-        setupFileThumbnailStyle()
-        setupFolderThumbnailStyle()
-        setupKeepLastModified()
-        setupEnablePullToRefresh()
-        setupAllowZoomingImages()
-        setupShowHighestQuality()
-        setupAllowOneToOneZoom()
-        setupAllowInstantChange()
-        setupShowExtendedDetails()
-        setupHideExtendedDetails()
-        setupManageExtendedDetails()
-        setupSkipDeleteConfirmation()
-        setupManageBottomActions()
-        setupUseRecycleBin()
-        setupShowRecycleBin()
-        setupShowRecycleBinLast()
-        setupEmptyRecycleBin()
-        updateTextColors(binding.settingsHolder)
-        setupClearCache()
-        setupExportFavorites()
-        setupImportFavorites()
-        setupExportSettings()
-        setupImportSettings()
-
-        val accent = getProperPrimaryColor()
-        val sectionColor = if (ColorUtils.calculateContrast(accent, getProperBackgroundColor()) >= 3.0) accent else getProperTextColor()
-        arrayOf(
-            binding.settingsColorCustomizationSectionLabel,
-            binding.settingsGeneralSettingsLabel,
-            binding.settingsVideosLabel,
-            binding.settingsThumbnailsLabel,
-            binding.settingsScrollingLabel,
-            binding.settingsFullscreenMediaLabel,
-            binding.settingsDeepZoomableImagesLabel,
-            binding.settingsExtendedDetailsLabel,
-            binding.settingsSecurityLabel,
-            binding.settingsFileOperationsLabel,
-            binding.settingsBottomActionsLabel,
-            binding.settingsRecycleBinLabel,
-            binding.settingsMigratingLabel
-        ).forEach {
-            it.setTextColor(sectionColor)
-            ViewCompat.setAccessibilityHeading(it, true)
+    private fun refreshSizes() {
+        ensureBackgroundThread {
+            cacheSize = cacheDir.getProperSize(true).formatSize()
+            val size = try {
+                mediaDB.getDeletedMedia().sumByLong { medium ->
+                    val mediumSize = medium.size
+                    if (mediumSize == 0L) {
+                        File(medium.path.removePrefix(RECYCLE_BIN).prependIndent(recycleBinPath)).length()
+                    } else {
+                        mediumSize
+                    }
+                }
+            } catch (ignored: Exception) {
+                0L
+            }
+            mRecycleBinContentSize = size
+            recycleBinSize = size.formatSize()
+            runOnUiThread { revision++ }
         }
     }
 
-    override fun onActivityResult(requestCode: Int, resultCode: Int, resultData: Intent?) {
-        super.onActivityResult(requestCode, resultCode, resultData)
-        if (requestCode == PICK_IMPORT_SOURCE_INTENT && resultCode == Activity.RESULT_OK && resultData != null && resultData.data != null) {
-            val inputStream = contentResolver.openInputStream(resultData.data!!)
-            parseFile(inputStream)
-        } else if (requestCode == SELECT_EXPORT_FAVORITES_FILE_INTENT && resultCode == Activity.RESULT_OK && resultData != null && resultData.data != null) {
-            val outputStream = contentResolver.openOutputStream(resultData.data!!)
-            exportFavoritesTo(outputStream)
-        } else if (requestCode == SELECT_IMPORT_FAVORITES_FILE_INTENT && resultCode == Activity.RESULT_OK && resultData != null && resultData.data != null) {
-            val inputStream = contentResolver.openInputStream(resultData.data!!)
-            importFavorites(inputStream)
+    @Composable
+    private fun SettingsContent() {
+        val revisionValue = revision
+        val context = LocalContext.current
+        var appearanceMenu by rememberSaveable { mutableStateOf<AppearanceMenu?>(null) }
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentWindowInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+            topBar = { SettingsTopBar() },
+        ) { contentPadding ->
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(contentPadding)
+                    .consumeWindowInsets(contentPadding),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                val gutter = if (maxWidth < 360.dp) 16.dp else 24.dp
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 680.dp)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = gutter, vertical = 16.dp),
+                ) {
+                    AppearancePanel(
+                        onChooseTheme = { appearanceMenu = AppearanceMenu.Theme },
+                        onChoosePalette = { appearanceMenu = AppearanceMenu.Palette },
+                    )
+                    settingsGroups().forEach { group ->
+                        val items = group.items.filter { it.visible() }
+                        if (items.isNotEmpty()) {
+                            SettingsSection(group.title(), items)
+                        }
+                    }
+                    Spacer(Modifier.height(32.dp))
+                }
+            }
         }
-    }
 
-    private fun setupCustomizeColors() {
-        binding.settingsColorCustomizationHolder.setOnClickListener {
-            startCustomizationActivity()
-        }
-    }
-
-    private fun setupUseEnglish() {
-        binding.settingsUseEnglishHolder.beVisibleIf((config.wasUseEnglishToggled || Locale.getDefault().language != "en") && !isTiramisuPlus())
-        binding.settingsUseEnglish.isChecked = config.useEnglish
-        binding.settingsUseEnglishHolder.setOnClickListener {
-            binding.settingsUseEnglish.toggle()
-            config.useEnglish = binding.settingsUseEnglish.isChecked
-            exitProcess(0)
-        }
-    }
-
-    private fun setupLanguage() {
-        binding.settingsLanguage.text = Locale.getDefault().displayLanguage
-        binding.settingsLanguageHolder.beVisibleIf(isTiramisuPlus())
-        binding.settingsLanguageHolder.setOnClickListener {
-            launchChangeAppLanguageIntent()
-        }
-    }
-
-    private fun setupChangeDateTimeFormat() {
-        binding.settingsChangeDateTimeFormatHolder.setOnClickListener {
-            ChangeDateTimeFormatDialog(this) {}
-        }
-    }
-
-    private fun setupFileLoadingPriority() {
-        binding.settingsFileLoadingPriorityHolder.beGoneIf(isRPlus() && !isExternalStorageManager())
-        binding.settingsFileLoadingPriority.text = getFileLoadingPriorityText()
-        binding.settingsFileLoadingPriorityHolder.setOnClickListener {
-            val items = arrayListOf(
-                RadioItem(PRIORITY_SPEED, getString(R.string.speed)),
-                RadioItem(PRIORITY_COMPROMISE, getString(R.string.compromise)),
-                RadioItem(PRIORITY_VALIDITY, getString(R.string.avoid_showing_invalid_files))
+        val appearance = LocalGalleryAppearance.current
+        when (appearanceMenu) {
+            AppearanceMenu.Theme -> SettingsChoiceDialog(
+                title = stringResource(R.string.gallery_appearance_theme),
+                options = ThemeChoices,
+                selectedValue = appearance.mode.ordinal,
+                onDismiss = { appearanceMenu = null },
+                onSelect = { context.config.themeMode = GalleryThemeMode.entries[it] },
             )
+            AppearanceMenu.Palette -> SettingsChoiceDialog(
+                title = stringResource(R.string.gallery_appearance_color_palette),
+                options = PaletteChoices,
+                selectedValue = appearance.palette.ordinal,
+                onDismiss = { appearanceMenu = null },
+                onSelect = { context.config.colorPalette = GalleryThemePalette.entries[it] },
+                trailingContent = { PaletteSwatches(GalleryThemePalette.entries[it]) },
+            )
+            null -> Unit
+        }
+    }
 
-            RadioGroupDialog(this@SettingsActivity, items, config.fileLoadingPriority) {
-                config.fileLoadingPriority = it as Int
-                binding.settingsFileLoadingPriority.text = getFileLoadingPriorityText()
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun SettingsTopBar() {
+        val colors = MaterialTheme.colorScheme
+        val titleStyle = MaterialTheme.typography.headlineSmall
+        val titleHeight = with(LocalDensity.current) { titleStyle.lineHeight.toDp() }
+        TopAppBar(
+            title = {
+                Text(
+                    text = stringResource(org.fossify.commons.R.string.settings),
+                    style = titleStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+            },
+            navigationIcon = {
+                IconButton(onClick = { finish() }) {
+                    Icon(
+                        painter = painterResource(org.fossify.commons.R.drawable.ic_arrow_left_vector),
+                        contentDescription = stringResource(org.fossify.commons.R.string.back),
+                    )
+                }
+            },
+            expandedHeight = maxOf(64.dp, titleHeight + 16.dp),
+            windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top),
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = colors.surface,
+                titleContentColor = colors.onSurface,
+                navigationIconContentColor = colors.onSurface,
+            ),
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun AppearancePanel(onChooseTheme: () -> Unit, onChoosePalette: () -> Unit) {
+        val appearance = LocalGalleryAppearance.current
+        val colors = MaterialTheme.colorScheme
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
+            color = colors.primary,
+            contentColor = colors.onPrimary,
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(CommonsR.string.color_customization),
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.headlineMediumEmphasized,
+                    )
+                    Surface(
+                        shape = MaterialShapes.Cookie6Sided.toShape(),
+                        color = colors.primaryContainer,
+                        contentColor = colors.onPrimaryContainer,
+                    ) {
+                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(CommonsR.drawable.ic_edit_vector), contentDescription = null)
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    SettingsConnectedRow(colors.surfaceContainerLow, colors.onSurface, first = true) {
+                        SettingsAction(
+                            label = R.string.gallery_appearance_theme,
+                            summary = stringResource(appearance.mode.label),
+                            onClick = onChooseTheme,
+                        )
+                    }
+                    SettingsConnectedRow(colors.surfaceContainerLow, colors.onSurface, last = true) {
+                        SettingsAction(
+                            label = R.string.gallery_appearance_color_palette,
+                            summary = stringResource(appearance.palette.label),
+                            trailingContent = { PaletteSwatches(appearance.palette) },
+                            onClick = onChoosePalette,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun PaletteSwatches(palette: GalleryThemePalette) {
+        val mode = LocalGalleryAppearance.current.mode
+        val scheme = LocalContext.current.galleryColorScheme(palette, mode.isDark(isSystemInDarkTheme()))
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(Modifier.size(12.dp).background(scheme.primary, CircleShape))
+            Box(Modifier.size(12.dp).background(scheme.secondary, CircleShape))
+            Box(Modifier.size(12.dp).background(scheme.tertiary, CircleShape))
+        }
+    }
+
+    @Composable
+    private fun SettingsConnectedRow(
+        color: androidx.compose.ui.graphics.Color,
+        contentColor: androidx.compose.ui.graphics.Color,
+        first: Boolean = false,
+        last: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = connectedSettingsShape(first, last),
+            color = color,
+            contentColor = contentColor,
+            content = content,
+        )
+    }
+
+    private fun connectedSettingsShape(first: Boolean, last: Boolean): RoundedCornerShape {
+        val top = if (first) 24.dp else 6.dp
+        val bottom = if (last) 24.dp else 6.dp
+        return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    }
+
+    @Composable
+    private fun SettingsAction(
+        @StringRes label: Int,
+        summary: String? = null,
+        summaryColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant,
+        trailingContent: (@Composable () -> Unit)? = null,
+        onClick: () -> Unit,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
+                summary?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = summaryColor,
+                    )
+                }
+            }
+            trailingContent?.invoke()
+        }
+    }
+
+    @Composable
+    private fun SettingsSection(title: String, items: List<SettingSpec>) {
+        Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+            Text(
+                text = title,
+                modifier = Modifier
+                    .padding(start = 4.dp, end = 4.dp, bottom = 8.dp)
+                    .semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 0.dp,
+            ) {
+                Column {
+                    items.forEachIndexed { index, item ->
+                        SettingsRow(item)
+                        if (index != items.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 20.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun SettingsRow(item: SettingSpec) {
+        val checked = item.checked?.invoke()
+        val summary = item.value?.invoke()
+        val interaction = if (checked != null) {
+            Modifier.toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = { item.onClick() },
+            )
+        } else {
+            Modifier.clickable(role = Role.Button, onClick = item.onClick)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .then(interaction)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = item.title(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (!summary.isNullOrBlank()) {
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (checked != null) {
+                Switch(checked = checked, onCheckedChange = null)
+            }
+        }
+    }
+
+    private fun settingsGroups(): List<SettingsGroup> = listOf(
+        SettingsGroup({ getString(org.fossify.commons.R.string.general_settings) }, listOf(
+            SettingSpec(
+                { getString(org.fossify.commons.R.string.use_english_language) },
+                checked = { config.useEnglish },
+                visible = { (config.wasUseEnglishToggled || Locale.getDefault().language != "en") && !isTiramisuPlus() },
+                onClick = { config.useEnglish = !config.useEnglish; config.wasUseEnglishToggled = true; exitProcess(0) },
+            ),
+            SettingSpec(
+                { getString(org.fossify.commons.R.string.language) },
+                value = { Locale.getDefault().displayLanguage },
+                visible = { isTiramisuPlus() },
+                onClick = { launchChangeAppLanguageIntent() },
+            ),
+            SettingSpec({ getString(org.fossify.commons.R.string.change_date_and_time_format) }, value = { config.dateFormat }) {
+                ChangeDateTimeFormatDialog(this) { revision++ }
+            },
+            SettingSpec(
+                { getString(R.string.file_loading_priority) },
+                value = { getFileLoadingPriorityText() },
+                visible = { !(isRPlus() && !isExternalStorageManager()) },
+            ) {
+                val items = arrayListOf(
+                    RadioItem(PRIORITY_SPEED, getString(R.string.speed)),
+                    RadioItem(PRIORITY_COMPROMISE, getString(R.string.compromise)),
+                    RadioItem(PRIORITY_VALIDITY, getString(R.string.avoid_showing_invalid_files)),
+                )
+                RadioGroupDialog(this, items, config.fileLoadingPriority) {
+                    config.fileLoadingPriority = it as Int
+                    revision++
+                }
+            },
+            SettingSpec({ getString(R.string.manage_included_folders) }) {
+                if (isRPlus() && !isExternalStorageManager()) {
+                    GrantAllFilesDialog(this)
+                } else {
+                    startActivity(Intent(this, IncludedFoldersActivity::class.java))
+                }
+            },
+            SettingSpec({ getString(org.fossify.commons.R.string.manage_excluded_folders) }) {
+                handleExcludedFolderPasswordProtection { startActivity(Intent(this, ExcludedFoldersActivity::class.java)) }
+            },
+            SettingSpec({ getString(R.string.manage_hidden_folders) }, visible = { !isQPlus() }) {
+                handleHiddenFolderPasswordProtection { startActivity(Intent(this, HiddenFoldersActivity::class.java)) }
+            },
+            SettingSpec(
+                { getString(org.fossify.commons.R.string.show_hidden_items) },
+                checked = { config.showHiddenMedia },
+            ) {
+                if (isRPlus() && !isExternalStorageManager()) {
+                    GrantAllFilesDialog(this)
+                } else if (config.showHiddenMedia) {
+                    config.showHiddenMedia = false
+                    revision++
+                } else {
+                    handleHiddenFolderPasswordProtection { config.showHiddenMedia = true; revision++ }
+                }
+            },
+            SettingSpec({ getString(R.string.search_all_files) }, checked = { config.searchAllFilesByDefault }) {
+                config.searchAllFilesByDefault = !config.searchAllFilesByDefault
+                revision++
+            },
+        )),
+        SettingsGroup({ getString(R.string.videos) }, listOf(
+            SettingSpec({ getString(R.string.autoplay_videos) }, checked = { config.autoplayVideos }) { config.autoplayVideos = !config.autoplayVideos; revision++ },
+            SettingSpec({ getString(R.string.remember_last_video_position) }, checked = { config.rememberLastVideoPosition }) { config.rememberLastVideoPosition = !config.rememberLastVideoPosition; revision++ },
+            SettingSpec({ getString(R.string.loop_videos) }, checked = { config.loopVideos }) { config.loopVideos = !config.loopVideos; revision++ },
+            SettingSpec({ getString(R.string.open_videos_on_separate_screen) }, checked = { config.gestureVideoPlayer }) { config.gestureVideoPlayer = !config.gestureVideoPlayer; revision++ },
+            SettingSpec({ getString(R.string.allow_video_gestures) }, checked = { config.allowVideoGestures }) { config.allowVideoGestures = !config.allowVideoGestures; revision++ },
+            SettingSpec({ getString(R.string.on_video_tap) }, value = { getVideoPlayerTypeText() }) {
+                val items = arrayListOf(
+                    RadioItem(VIDEO_PLAYER_APP, getString(R.string.open_in_app_player)),
+                    RadioItem(VIDEO_PLAYER_SYSTEM, getString(R.string.open_system_default_player)),
+                )
+                RadioGroupDialog(this, items, config.videoPlayerType) { config.videoPlayerType = it as Int; revision++ }
+            },
+        )),
+        SettingsGroup({ getString(org.fossify.commons.R.string.thumbnails) }, listOf(
+            SettingSpec({ getString(R.string.crop_thumbnails) }, checked = { config.cropThumbnails }) { config.cropThumbnails = !config.cropThumbnails; revision++ },
+            SettingSpec({ getString(R.string.animate_gifs) }, checked = { config.animateGifs }) { config.animateGifs = !config.animateGifs; revision++ },
+            SettingSpec({ getString(R.string.file_thumbnail_style) }) { ChangeFileThumbnailStyleDialog(this) },
+            SettingSpec({ getString(R.string.folder_thumbnail_style) }, value = { getFolderStyleText() }) { ChangeFolderThumbnailStyleDialog(this) { revision++ } },
+        )),
+        SettingsGroup({ getString(org.fossify.commons.R.string.scrolling) }, listOf(
+            SettingSpec({ getString(R.string.scroll_thumbnails_horizontally) }, checked = { config.scrollHorizontally }) {
+                config.scrollHorizontally = !config.scrollHorizontally
+                if (config.scrollHorizontally) config.enablePullToRefresh = false
+                revision++
+            },
+            SettingSpec({ getString(org.fossify.commons.R.string.enable_pull_to_refresh) }, checked = { config.enablePullToRefresh }) { config.enablePullToRefresh = !config.enablePullToRefresh; revision++ },
+        )),
+        SettingsGroup({ getString(R.string.fullscreen_media) }, listOf(
+            SettingSpec({ getString(R.string.max_brightness) }, checked = { config.maxBrightness }) { config.maxBrightness = !config.maxBrightness; revision++ },
+            SettingSpec({ getString(R.string.render_ultra_hdr_photos) }, checked = { config.ultraHdrRendering }, visible = { ColorModeHelper.isGainmapSupported() }) { config.ultraHdrRendering = !config.ultraHdrRendering; revision++ },
+            SettingSpec({ getString(R.string.black_background_at_fullscreen) }, checked = { config.blackBackground }) { config.blackBackground = !config.blackBackground; revision++ },
+            SettingSpec({ getString(R.string.hide_system_ui_at_fullscreen) }, checked = { config.hideSystemUI }) { config.hideSystemUI = !config.hideSystemUI; revision++ },
+            SettingSpec({ getString(R.string.allow_instant_change) }, checked = { config.allowInstantChange }) { config.allowInstantChange = !config.allowInstantChange; revision++ },
+            SettingSpec({ getString(R.string.keep_screen_on_fullscreen_photos) }, checked = { config.keepScreenOn }) { config.keepScreenOn = !config.keepScreenOn; revision++ },
+            SettingSpec({ getString(R.string.allow_photo_gestures) }, checked = { config.allowPhotoGestures }) { config.allowPhotoGestures = !config.allowPhotoGestures; revision++ },
+            SettingSpec({ getString(R.string.allow_down_gesture) }, checked = { config.allowDownGesture }) { config.allowDownGesture = !config.allowDownGesture; revision++ },
+            SettingSpec({ getString(R.string.show_notch) }, checked = { config.showNotch }, visible = { isPiePlus() }) { config.showNotch = !config.showNotch; revision++ },
+            SettingSpec({ getString(R.string.screen_rotation_by) }, value = { getScreenRotationText() }) {
+                val items = arrayListOf(
+                    RadioItem(ROTATE_BY_SYSTEM_SETTING, getString(R.string.screen_rotation_system_setting)),
+                    RadioItem(ROTATE_BY_DEVICE_ROTATION, getString(R.string.screen_rotation_device_rotation)),
+                    RadioItem(ROTATE_BY_ASPECT_RATIO, getString(R.string.screen_rotation_aspect_ratio)),
+                )
+                RadioGroupDialog(this, items, config.screenRotation) { config.screenRotation = it as Int; revision++ }
+            },
+        )),
+        SettingsGroup({ getString(R.string.deep_zoomable_images) }, listOf(
+            SettingSpec({ getString(R.string.allow_deep_zooming_images) }, checked = { config.allowZoomingImages }) { config.allowZoomingImages = !config.allowZoomingImages; revision++ },
+            SettingSpec({ getString(R.string.allow_rotating_gestures) }, checked = { config.allowRotatingWithGestures }, visible = { config.allowZoomingImages }) { config.allowRotatingWithGestures = !config.allowRotatingWithGestures; revision++ },
+            SettingSpec({ getString(R.string.show_highest_quality) }, checked = { config.showHighestQuality }, visible = { config.allowZoomingImages }) { config.showHighestQuality = !config.showHighestQuality; revision++ },
+            SettingSpec({ getString(R.string.allow_one_to_one_zoom) }, checked = { config.allowOneToOneZoom }, visible = { config.allowZoomingImages }) { config.allowOneToOneZoom = !config.allowOneToOneZoom; revision++ },
+        )),
+        SettingsGroup({ getString(R.string.extended_details) }, listOf(
+            SettingSpec({ getString(R.string.show_extended_details) }, checked = { config.showExtendedDetails }) { config.showExtendedDetails = !config.showExtendedDetails; revision++ },
+            SettingSpec({ getString(R.string.hide_extended_details) }, checked = { config.hideExtendedDetails }, visible = { config.showExtendedDetails }) { config.hideExtendedDetails = !config.hideExtendedDetails; revision++ },
+            SettingSpec({ getString(R.string.manage_extended_details) }, visible = { config.showExtendedDetails }) {
+                ManageExtendedDetailsDialog(this) { if (config.extendedDetails == 0) { config.showExtendedDetails = false; revision++ } }
+            },
+        )),
+        SettingsGroup({ getString(org.fossify.commons.R.string.security) }, listOf(
+            SettingSpec({ getString(org.fossify.commons.R.string.password_protect_whole_app) }, checked = { config.isAppPasswordProtectionOn }) {
+                securityToggle(config.isAppPasswordProtectionOn, config.appPasswordHash, config.appProtectionType) { on, hash, type ->
+                    config.isAppPasswordProtectionOn = on; config.appPasswordHash = hash; config.appProtectionType = type
+                }
+            },
+            SettingSpec({ getString(org.fossify.commons.R.string.password_protect_hidden_items) }, checked = { config.isHiddenPasswordProtectionOn }, visible = { !(isRPlus() && !isExternalStorageManager()) }) {
+                securityToggle(config.isHiddenPasswordProtectionOn, config.hiddenPasswordHash, config.hiddenProtectionType) { on, hash, type ->
+                    config.isHiddenPasswordProtectionOn = on; config.hiddenPasswordHash = hash; config.hiddenProtectionType = type
+                }
+            },
+            SettingSpec({ getString(R.string.password_protect_excluded) }, checked = { config.isExcludedPasswordProtectionOn }, visible = { isRPlus() && !isExternalStorageManager() }) {
+                securityToggle(config.isExcludedPasswordProtectionOn, config.excludedPasswordHash, config.excludedProtectionType) { on, hash, type ->
+                    config.isExcludedPasswordProtectionOn = on; config.excludedPasswordHash = hash; config.excludedProtectionType = type
+                }
+            },
+            SettingSpec({ getString(org.fossify.commons.R.string.password_protect_file_deletion) }, checked = { config.isDeletePasswordProtectionOn }) {
+                securityToggle(config.isDeletePasswordProtectionOn, config.deletePasswordHash, config.deleteProtectionType) { on, hash, type ->
+                    config.isDeletePasswordProtectionOn = on; config.deletePasswordHash = hash; config.deleteProtectionType = type
+                }
+            },
+        )),
+        SettingsGroup({ getString(org.fossify.commons.R.string.file_operations) }, listOf(
+            SettingSpec({ getString(R.string.delete_empty_folders) }, checked = { config.deleteEmptyFolders }) { config.deleteEmptyFolders = !config.deleteEmptyFolders; revision++ },
+            SettingSpec({ getString(org.fossify.commons.R.string.keep_last_modified) }, checked = { config.keepLastModified }) {
+                handleMediaManagementPrompt { config.keepLastModified = !config.keepLastModified; revision++ }
+            },
+            SettingSpec({ getString(org.fossify.commons.R.string.skip_delete_confirmation) }, checked = { config.skipDeleteConfirmation }) { config.skipDeleteConfirmation = !config.skipDeleteConfirmation; revision++ },
+        )),
+        SettingsGroup({ getString(R.string.bottom_actions) }, listOf(
+            SettingSpec({ getString(R.string.bottom_actions) }, checked = { config.bottomActions }) { config.bottomActions = !config.bottomActions; revision++ },
+            SettingSpec({ getString(R.string.manage_bottom_actions) }, visible = { config.bottomActions }) {
+                ManageBottomActionsDialog(this) {
+                    if (config.visibleBottomActions == 0) {
+                        config.bottomActions = false
+                        config.visibleBottomActions = DEFAULT_BOTTOM_ACTIONS
+                        revision++
+                    }
+                }
+            },
+        )),
+        SettingsGroup({ getString(org.fossify.commons.R.string.recycle_bin) }, listOf(
+            SettingSpec({ getString(org.fossify.commons.R.string.move_items_into_recycle_bin) }, checked = { config.useRecycleBin }) { config.useRecycleBin = !config.useRecycleBin; revision++ },
+            SettingSpec({ getString(R.string.show_recycle_bin) }, checked = { config.showRecycleBinAtFolders }, visible = { config.useRecycleBin }) { config.showRecycleBinAtFolders = !config.showRecycleBinAtFolders; revision++ },
+            SettingSpec({ getString(R.string.show_recycle_bin_last) }, checked = { config.showRecycleBinLast }, visible = { config.useRecycleBin && config.showRecycleBinAtFolders }) {
+                config.showRecycleBinLast = !config.showRecycleBinLast
+                if (config.showRecycleBinLast) config.removePinnedFolders(setOf(RECYCLE_BIN))
+                revision++
+            },
+            SettingSpec({ getString(org.fossify.commons.R.string.empty_recycle_bin) }, value = { recycleBinSize }, visible = { config.useRecycleBin }) {
+                if (mRecycleBinContentSize == 0L) {
+                    toast(org.fossify.commons.R.string.recycle_bin_empty)
+                } else {
+                    showRecycleBinEmptyingDialog {
+                        emptyTheRecycleBin()
+                        mRecycleBinContentSize = 0L
+                        recycleBinSize = 0L.formatSize()
+                        revision++
+                    }
+                }
+            },
+        )),
+        SettingsGroup({ getString(org.fossify.commons.R.string.migrating) }, listOf(
+            SettingSpec({ getString(org.fossify.commons.R.string.clear_cache) }, value = { cacheSize }) {
+                ensureBackgroundThread {
+                    cacheDir.deleteRecursively()
+                    cacheSize = cacheDir.getProperSize(true).formatSize()
+                    runOnUiThread { revision++ }
+                }
+            },
+            SettingSpec({ getString(R.string.export_favorite_paths) }) { exportFavorites() },
+            SettingSpec({ getString(R.string.import_favorite_paths) }) { importFavoritesFlow() },
+            SettingSpec({ getString(org.fossify.commons.R.string.export_settings) }) { exportSettings(exportSettingsData()) },
+            SettingSpec({ getString(org.fossify.commons.R.string.import_settings) }) { importSettingsFlow() },
+        )),
+    )
+
+    private fun securityToggle(enabled: Boolean, hash: String, type: Int, apply: (Boolean, String, Int) -> Unit) {
+        val tabToShow = if (enabled) type else SHOW_ALL_TABS
+        SecurityDialog(this, hash, tabToShow) { newHash, newType, success ->
+            if (success) {
+                apply(!enabled, if (enabled) "" else newHash, newType)
+                revision++
+                if (!enabled) {
+                    val confirmationTextId = if (newType == PROTECTION_FINGERPRINT) {
+                        org.fossify.commons.R.string.fingerprint_setup_successfully
+                    } else {
+                        org.fossify.commons.R.string.protection_setup_successfully
+                    }
+                    ConfirmationDialog(this, "", confirmationTextId, org.fossify.commons.R.string.ok, 0) { }
+                }
             }
         }
     }
@@ -209,126 +683,6 @@ class SettingsActivity : SimpleActivity() {
         }
     )
 
-    private fun setupManageIncludedFolders() {
-        if (isRPlus() && !isExternalStorageManager()) {
-            binding.settingsManageIncludedFolders.text =
-                "${getString(R.string.manage_included_folders)} (${getString(org.fossify.commons.R.string.no_permission)})"
-        } else {
-            binding.settingsManageIncludedFolders.setText(R.string.manage_included_folders)
-        }
-
-        binding.settingsManageIncludedFoldersHolder.setOnClickListener {
-            if (isRPlus() && !isExternalStorageManager()) {
-                GrantAllFilesDialog(this)
-            } else {
-                startActivity(Intent(this, IncludedFoldersActivity::class.java))
-            }
-        }
-    }
-
-    private fun setupManageExcludedFolders() {
-        binding.settingsManageExcludedFoldersHolder.setOnClickListener {
-            handleExcludedFolderPasswordProtection {
-                startActivity(Intent(this, ExcludedFoldersActivity::class.java))
-            }
-        }
-    }
-
-    private fun setupManageHiddenFolders() {
-        binding.settingsManageHiddenFoldersHolder.beGoneIf(isQPlus())
-        binding.settingsManageHiddenFoldersHolder.setOnClickListener {
-            handleHiddenFolderPasswordProtection {
-                startActivity(Intent(this, HiddenFoldersActivity::class.java))
-            }
-        }
-    }
-
-    private fun setupShowHiddenItems() {
-        if (isRPlus() && !isExternalStorageManager()) {
-            binding.settingsShowHiddenItems.text =
-                "${getString(org.fossify.commons.R.string.show_hidden_items)} (${getString(org.fossify.commons.R.string.no_permission)})"
-        } else {
-            binding.settingsShowHiddenItems.setText(org.fossify.commons.R.string.show_hidden_items)
-        }
-
-        binding.settingsShowHiddenItems.isChecked = config.showHiddenMedia
-        binding.settingsShowHiddenItemsHolder.setOnClickListener {
-            if (isRPlus() && !isExternalStorageManager()) {
-                GrantAllFilesDialog(this)
-            } else if (config.showHiddenMedia) {
-                toggleHiddenItems()
-            } else {
-                handleHiddenFolderPasswordProtection {
-                    toggleHiddenItems()
-                }
-            }
-        }
-    }
-
-    private fun toggleHiddenItems() {
-        binding.settingsShowHiddenItems.toggle()
-        config.showHiddenMedia = binding.settingsShowHiddenItems.isChecked
-    }
-
-    private fun setupSearchAllFiles() {
-        binding.settingsSearchAllFiles.isChecked = config.searchAllFilesByDefault
-        binding.settingsSearchAllFilesHolder.setOnClickListener {
-            binding.settingsSearchAllFiles.toggle()
-            config.searchAllFilesByDefault = binding.settingsSearchAllFiles.isChecked
-        }
-    }
-
-    private fun setupAutoplayVideos() {
-        binding.settingsAutoplayVideos.isChecked = config.autoplayVideos
-        binding.settingsAutoplayVideosHolder.setOnClickListener {
-            binding.settingsAutoplayVideos.toggle()
-            config.autoplayVideos = binding.settingsAutoplayVideos.isChecked
-        }
-    }
-
-    private fun setupRememberLastVideo() {
-        binding.settingsRememberLastVideoPosition.isChecked = config.rememberLastVideoPosition
-        binding.settingsRememberLastVideoPositionHolder.setOnClickListener {
-            binding.settingsRememberLastVideoPosition.toggle()
-            config.rememberLastVideoPosition = binding.settingsRememberLastVideoPosition.isChecked
-        }
-    }
-
-    private fun setupLoopVideos() {
-        binding.settingsLoopVideos.isChecked = config.loopVideos
-        binding.settingsLoopVideosHolder.setOnClickListener {
-            binding.settingsLoopVideos.toggle()
-            config.loopVideos = binding.settingsLoopVideos.isChecked
-        }
-    }
-
-    private fun setupOpenVideosOnSeparateScreen() {
-        binding.settingsOpenVideosOnSeparateScreen.isChecked = config.gestureVideoPlayer
-        binding.settingsOpenVideosOnSeparateScreenHolder.setOnClickListener {
-            binding.settingsOpenVideosOnSeparateScreen.toggle()
-            config.gestureVideoPlayer = binding.settingsOpenVideosOnSeparateScreen.isChecked
-        }
-    }
-
-    private fun setupOnVideoTap() {
-        binding.settingsOnVideoTap.text = getVideoPlayerTypeText()
-        binding.settingsOnVideoTapHolder.setOnClickListener {
-            val items = arrayListOf(
-                RadioItem(VIDEO_PLAYER_APP, getString(R.string.open_in_app_player)),
-                RadioItem(VIDEO_PLAYER_SYSTEM, getString(R.string.open_system_default_player))
-            )
-
-            RadioGroupDialog(
-                activity = this@SettingsActivity,
-                items = items,
-                checkedItemId = config.videoPlayerType
-            ) {
-                config.videoPlayerType = it as Int
-                binding.settingsOnVideoTap.text = getVideoPlayerTypeText()
-            }
-        }
-    }
-
     private fun getVideoPlayerTypeText() = getString(
         when (config.videoPlayerType) {
             VIDEO_PLAYER_APP -> R.string.open_in_app_player
@@ -336,351 +690,12 @@ class SettingsActivity : SimpleActivity() {
         }
     )
 
-    private fun setupMaxBrightness() {
-        binding.settingsMaxBrightness.isChecked = config.maxBrightness
-        binding.settingsMaxBrightnessHolder.setOnClickListener {
-            binding.settingsMaxBrightness.toggle()
-            config.maxBrightness = binding.settingsMaxBrightness.isChecked
-        }
-    }
-
-    private fun setupUltraHdrRendering() {
-        binding.settingsUltraHdrRenderingHolder.beVisibleIf(ColorModeHelper.isGainmapSupported())
-        binding.settingsUltraHdrRendering.isChecked = config.ultraHdrRendering
-        binding.settingsUltraHdrRenderingHolder.setOnClickListener {
-            binding.settingsUltraHdrRendering.toggle()
-            config.ultraHdrRendering = binding.settingsUltraHdrRendering.isChecked
-        }
-    }
-
-    private fun setupCropThumbnails() {
-        binding.settingsCropThumbnails.isChecked = config.cropThumbnails
-        binding.settingsCropThumbnailsHolder.setOnClickListener {
-            binding.settingsCropThumbnails.toggle()
-            config.cropThumbnails = binding.settingsCropThumbnails.isChecked
-        }
-    }
-
-    private fun setupAnimateGifs() {
-        binding.settingsAnimateGifs.isChecked = config.animateGifs
-        binding.settingsAnimateGifsHolder.setOnClickListener {
-            binding.settingsAnimateGifs.toggle()
-            config.animateGifs = binding.settingsAnimateGifs.isChecked
-        }
-    }
-
-    private fun setupDarkBackground() {
-        binding.settingsBlackBackground.isChecked = config.blackBackground
-        binding.settingsBlackBackgroundHolder.setOnClickListener {
-            binding.settingsBlackBackground.toggle()
-            config.blackBackground = binding.settingsBlackBackground.isChecked
-        }
-    }
-
-    private fun setupScrollHorizontally() {
-        binding.settingsScrollHorizontally.isChecked = config.scrollHorizontally
-        binding.settingsScrollHorizontallyHolder.setOnClickListener {
-            binding.settingsScrollHorizontally.toggle()
-            config.scrollHorizontally = binding.settingsScrollHorizontally.isChecked
-
-            if (config.scrollHorizontally) {
-                config.enablePullToRefresh = false
-                binding.settingsEnablePullToRefresh.isChecked = false
-            }
-        }
-    }
-
-    private fun setupHideSystemUI() {
-        binding.settingsHideSystemUi.isChecked = config.hideSystemUI
-        binding.settingsHideSystemUiHolder.setOnClickListener {
-            binding.settingsHideSystemUi.toggle()
-            config.hideSystemUI = binding.settingsHideSystemUi.isChecked
-        }
-    }
-
-    private fun setupHiddenItemPasswordProtection() {
-        binding.settingsHiddenItemPasswordProtectionHolder.beGoneIf(isRPlus() && !isExternalStorageManager())
-        binding.settingsHiddenItemPasswordProtection.isChecked = config.isHiddenPasswordProtectionOn
-        binding.settingsHiddenItemPasswordProtectionHolder.setOnClickListener {
-            val tabToShow = if (config.isHiddenPasswordProtectionOn) config.hiddenProtectionType else SHOW_ALL_TABS
-            SecurityDialog(this, config.hiddenPasswordHash, tabToShow) { hash, type, success ->
-                if (success) {
-                    val hasPasswordProtection = config.isHiddenPasswordProtectionOn
-                    binding.settingsHiddenItemPasswordProtection.isChecked = !hasPasswordProtection
-                    config.isHiddenPasswordProtectionOn = !hasPasswordProtection
-                    config.hiddenPasswordHash = if (hasPasswordProtection) "" else hash
-                    config.hiddenProtectionType = type
-
-                    if (config.isHiddenPasswordProtectionOn) {
-                        val confirmationTextId = if (config.hiddenProtectionType == PROTECTION_FINGERPRINT)
-                            org.fossify.commons.R.string.fingerprint_setup_successfully else org.fossify.commons.R.string.protection_setup_successfully
-                        ConfirmationDialog(this, "", confirmationTextId, org.fossify.commons.R.string.ok, 0) { }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun setupExcludedItemPasswordProtection() {
-        binding.settingsExcludedItemPasswordProtectionHolder.beGoneIf(binding.settingsHiddenItemPasswordProtectionHolder.isVisible())
-        binding.settingsExcludedItemPasswordProtection.isChecked = config.isExcludedPasswordProtectionOn
-        binding.settingsExcludedItemPasswordProtectionHolder.setOnClickListener {
-            val tabToShow = if (config.isExcludedPasswordProtectionOn) config.excludedProtectionType else SHOW_ALL_TABS
-            SecurityDialog(this, config.excludedPasswordHash, tabToShow) { hash, type, success ->
-                if (success) {
-                    val hasPasswordProtection = config.isExcludedPasswordProtectionOn
-                    binding.settingsExcludedItemPasswordProtection.isChecked = !hasPasswordProtection
-                    config.isExcludedPasswordProtectionOn = !hasPasswordProtection
-                    config.excludedPasswordHash = if (hasPasswordProtection) "" else hash
-                    config.excludedProtectionType = type
-
-                    if (config.isExcludedPasswordProtectionOn) {
-                        val confirmationTextId = if (config.excludedProtectionType == PROTECTION_FINGERPRINT)
-                            org.fossify.commons.R.string.fingerprint_setup_successfully else org.fossify.commons.R.string.protection_setup_successfully
-                        ConfirmationDialog(this, "", confirmationTextId, org.fossify.commons.R.string.ok, 0) { }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun setupAppPasswordProtection() {
-        binding.settingsAppPasswordProtection.isChecked = config.isAppPasswordProtectionOn
-        binding.settingsAppPasswordProtectionHolder.setOnClickListener {
-            val tabToShow = if (config.isAppPasswordProtectionOn) config.appProtectionType else SHOW_ALL_TABS
-            SecurityDialog(this, config.appPasswordHash, tabToShow) { hash, type, success ->
-                if (success) {
-                    val hasPasswordProtection = config.isAppPasswordProtectionOn
-                    binding.settingsAppPasswordProtection.isChecked = !hasPasswordProtection
-                    config.isAppPasswordProtectionOn = !hasPasswordProtection
-                    config.appPasswordHash = if (hasPasswordProtection) "" else hash
-                    config.appProtectionType = type
-
-                    if (config.isAppPasswordProtectionOn) {
-                        val confirmationTextId = if (config.appProtectionType == PROTECTION_FINGERPRINT)
-                            org.fossify.commons.R.string.fingerprint_setup_successfully else org.fossify.commons.R.string.protection_setup_successfully
-                        ConfirmationDialog(this, "", confirmationTextId, org.fossify.commons.R.string.ok, 0) { }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun setupFileDeletionPasswordProtection() {
-        binding.settingsFileDeletionPasswordProtection.isChecked = config.isDeletePasswordProtectionOn
-        binding.settingsFileDeletionPasswordProtectionHolder.setOnClickListener {
-            val tabToShow = if (config.isDeletePasswordProtectionOn) config.deleteProtectionType else SHOW_ALL_TABS
-            SecurityDialog(this, config.deletePasswordHash, tabToShow) { hash, type, success ->
-                if (success) {
-                    val hasPasswordProtection = config.isDeletePasswordProtectionOn
-                    binding.settingsFileDeletionPasswordProtection.isChecked = !hasPasswordProtection
-                    config.isDeletePasswordProtectionOn = !hasPasswordProtection
-                    config.deletePasswordHash = if (hasPasswordProtection) "" else hash
-                    config.deleteProtectionType = type
-
-                    if (config.isDeletePasswordProtectionOn) {
-                        val confirmationTextId = if (config.deleteProtectionType == PROTECTION_FINGERPRINT)
-                            org.fossify.commons.R.string.fingerprint_setup_successfully else org.fossify.commons.R.string.protection_setup_successfully
-                        ConfirmationDialog(this, "", confirmationTextId, org.fossify.commons.R.string.ok, 0) { }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun setupDeleteEmptyFolders() {
-        binding.settingsDeleteEmptyFolders.isChecked = config.deleteEmptyFolders
-        binding.settingsDeleteEmptyFoldersHolder.setOnClickListener {
-            binding.settingsDeleteEmptyFolders.toggle()
-            config.deleteEmptyFolders = binding.settingsDeleteEmptyFolders.isChecked
-        }
-    }
-
-    private fun setupKeepScreenOn() {
-        binding.settingsKeepScreenOnFullscreenPhotos.isChecked = config.keepScreenOn
-        binding.settingsKeepScreenOnFullscreenPhotosHolder.setOnClickListener {
-            binding.settingsKeepScreenOnFullscreenPhotos.toggle()
-            config.keepScreenOn = binding.settingsKeepScreenOnFullscreenPhotos.isChecked
-        }
-    }
-
-    private fun setupAllowPhotoGestures() {
-        binding.settingsAllowPhotoGestures.isChecked = config.allowPhotoGestures
-        binding.settingsAllowPhotoGesturesHolder.setOnClickListener {
-            binding.settingsAllowPhotoGestures.toggle()
-            config.allowPhotoGestures = binding.settingsAllowPhotoGestures.isChecked
-        }
-    }
-
-    private fun setupAllowVideoGestures() {
-        binding.settingsAllowVideoGestures.isChecked = config.allowVideoGestures
-        binding.settingsAllowVideoGesturesHolder.setOnClickListener {
-            binding.settingsAllowVideoGestures.toggle()
-            config.allowVideoGestures = binding.settingsAllowVideoGestures.isChecked
-        }
-    }
-
-    private fun setupAllowDownGesture() {
-        binding.settingsAllowDownGesture.isChecked = config.allowDownGesture
-        binding.settingsAllowDownGestureHolder.setOnClickListener {
-            binding.settingsAllowDownGesture.toggle()
-            config.allowDownGesture = binding.settingsAllowDownGesture.isChecked
-        }
-    }
-
-    private fun setupAllowRotatingWithGestures() {
-        binding.settingsAllowRotatingWithGestures.isChecked = config.allowRotatingWithGestures
-        binding.settingsAllowRotatingWithGesturesHolder.setOnClickListener {
-            binding.settingsAllowRotatingWithGestures.toggle()
-            config.allowRotatingWithGestures = binding.settingsAllowRotatingWithGestures.isChecked
-        }
-    }
-
-    private fun setupShowNotch() {
-        binding.settingsShowNotchHolder.beVisibleIf(isPiePlus())
-        binding.settingsShowNotch.isChecked = config.showNotch
-        binding.settingsShowNotchHolder.setOnClickListener {
-            binding.settingsShowNotch.toggle()
-            config.showNotch = binding.settingsShowNotch.isChecked
-        }
-    }
-
-    private fun setupFileThumbnailStyle() {
-        binding.settingsFileThumbnailStyleHolder.setOnClickListener {
-            ChangeFileThumbnailStyleDialog(this)
-        }
-    }
-
-    private fun setupFolderThumbnailStyle() {
-        binding.settingsFolderThumbnailStyle.text = getFolderStyleText()
-        binding.settingsFolderThumbnailStyleHolder.setOnClickListener {
-            ChangeFolderThumbnailStyleDialog(this) {
-                binding.settingsFolderThumbnailStyle.text = getFolderStyleText()
-            }
-        }
-    }
-
     private fun getFolderStyleText() = getString(
         when (config.folderStyle) {
             FOLDER_STYLE_SQUARE -> R.string.square
             else -> R.string.rounded_corners
         }
     )
-
-    private fun setupKeepLastModified() {
-        binding.settingsKeepLastModified.isChecked = config.keepLastModified
-        binding.settingsKeepLastModifiedHolder.setOnClickListener {
-            handleMediaManagementPrompt {
-                binding.settingsKeepLastModified.toggle()
-                config.keepLastModified = binding.settingsKeepLastModified.isChecked
-            }
-        }
-    }
-
-    private fun setupEnablePullToRefresh() {
-        binding.settingsEnablePullToRefresh.isChecked = config.enablePullToRefresh
-        binding.settingsEnablePullToRefreshHolder.setOnClickListener {
-            binding.settingsEnablePullToRefresh.toggle()
-            config.enablePullToRefresh = binding.settingsEnablePullToRefresh.isChecked
-        }
-    }
-
-    private fun setupAllowZoomingImages() {
-        binding.settingsAllowZoomingImages.isChecked = config.allowZoomingImages
-        updateDeepZoomToggleButtons()
-        binding.settingsAllowZoomingImagesHolder.setOnClickListener {
-            binding.settingsAllowZoomingImages.toggle()
-            config.allowZoomingImages = binding.settingsAllowZoomingImages.isChecked
-            updateDeepZoomToggleButtons()
-        }
-    }
-
-    private fun updateDeepZoomToggleButtons() {
-        binding.settingsAllowRotatingWithGesturesHolder.beVisibleIf(config.allowZoomingImages)
-        binding.settingsShowHighestQualityHolder.beVisibleIf(config.allowZoomingImages)
-        binding.settingsAllowOneToOneZoomHolder.beVisibleIf(config.allowZoomingImages)
-    }
-
-    private fun setupShowHighestQuality() {
-        binding.settingsShowHighestQuality.isChecked = config.showHighestQuality
-        binding.settingsShowHighestQualityHolder.setOnClickListener {
-            binding.settingsShowHighestQuality.toggle()
-            config.showHighestQuality = binding.settingsShowHighestQuality.isChecked
-        }
-    }
-
-    private fun setupAllowOneToOneZoom() {
-        binding.settingsAllowOneToOneZoom.isChecked = config.allowOneToOneZoom
-        binding.settingsAllowOneToOneZoomHolder.setOnClickListener {
-            binding.settingsAllowOneToOneZoom.toggle()
-            config.allowOneToOneZoom = binding.settingsAllowOneToOneZoom.isChecked
-        }
-    }
-
-    private fun setupAllowInstantChange() {
-        binding.settingsAllowInstantChange.isChecked = config.allowInstantChange
-        binding.settingsAllowInstantChangeHolder.setOnClickListener {
-            binding.settingsAllowInstantChange.toggle()
-            config.allowInstantChange = binding.settingsAllowInstantChange.isChecked
-        }
-    }
-
-    private fun setupShowExtendedDetails() {
-        binding.settingsShowExtendedDetails.isChecked = config.showExtendedDetails
-        updateExtendedDetailsButtons()
-        binding.settingsShowExtendedDetailsHolder.setOnClickListener {
-            binding.settingsShowExtendedDetails.toggle()
-            config.showExtendedDetails = binding.settingsShowExtendedDetails.isChecked
-            updateExtendedDetailsButtons()
-        }
-    }
-
-    private fun setupHideExtendedDetails() {
-        binding.settingsHideExtendedDetails.isChecked = config.hideExtendedDetails
-        binding.settingsHideExtendedDetailsHolder.setOnClickListener {
-            binding.settingsHideExtendedDetails.toggle()
-            config.hideExtendedDetails = binding.settingsHideExtendedDetails.isChecked
-        }
-    }
-
-    private fun setupManageExtendedDetails() {
-        binding.settingsManageExtendedDetailsHolder.setOnClickListener {
-            ManageExtendedDetailsDialog(this) {
-                if (config.extendedDetails == 0) {
-                    binding.settingsShowExtendedDetailsHolder.callOnClick()
-                }
-            }
-        }
-    }
-
-    private fun updateExtendedDetailsButtons() {
-        binding.settingsManageExtendedDetailsHolder.beVisibleIf(config.showExtendedDetails)
-        binding.settingsHideExtendedDetailsHolder.beVisibleIf(config.showExtendedDetails)
-    }
-
-    private fun setupSkipDeleteConfirmation() {
-        binding.settingsSkipDeleteConfirmation.isChecked = config.skipDeleteConfirmation
-        binding.settingsSkipDeleteConfirmationHolder.setOnClickListener {
-            binding.settingsSkipDeleteConfirmation.toggle()
-            config.skipDeleteConfirmation = binding.settingsSkipDeleteConfirmation.isChecked
-        }
-    }
-
-    private fun setupScreenRotation() {
-        binding.settingsScreenRotation.text = getScreenRotationText()
-        binding.settingsScreenRotationHolder.setOnClickListener {
-            val items = arrayListOf(
-                RadioItem(ROTATE_BY_SYSTEM_SETTING, getString(R.string.screen_rotation_system_setting)),
-                RadioItem(ROTATE_BY_DEVICE_ROTATION, getString(R.string.screen_rotation_device_rotation)),
-                RadioItem(ROTATE_BY_ASPECT_RATIO, getString(R.string.screen_rotation_aspect_ratio))
-            )
-
-            RadioGroupDialog(this@SettingsActivity, items, config.screenRotation) {
-                config.screenRotation = it as Int
-                binding.settingsScreenRotation.text = getScreenRotationText()
-            }
-        }
-    }
 
     private fun getScreenRotationText() = getString(
         when (config.screenRotation) {
@@ -690,227 +705,73 @@ class SettingsActivity : SimpleActivity() {
         }
     )
 
-    private fun setupBottomActions() {
-        binding.settingsBottomActionsCheckbox.isChecked = config.bottomActions
-        binding.settingsManageBottomActionsHolder.beVisibleIf(config.bottomActions)
-        binding.settingsBottomActionsCheckboxHolder.setOnClickListener {
-            binding.settingsBottomActionsCheckbox.toggle()
-            config.bottomActions = binding.settingsBottomActionsCheckbox.isChecked
-            binding.settingsManageBottomActionsHolder.beVisibleIf(config.bottomActions)
-        }
-    }
-
-    private fun setupManageBottomActions() {
-        binding.settingsManageBottomActionsHolder.setOnClickListener {
-            ManageBottomActionsDialog(this) {
-                if (config.visibleBottomActions == 0) {
-                    binding.settingsBottomActionsCheckboxHolder.callOnClick()
-                    config.bottomActions = false
-                    config.visibleBottomActions = DEFAULT_BOTTOM_ACTIONS
-                }
-            }
-        }
-    }
-
-    private fun setupUseRecycleBin() {
-        updateRecycleBinButtons()
-        binding.settingsUseRecycleBin.isChecked = config.useRecycleBin
-        binding.settingsUseRecycleBinHolder.setOnClickListener {
-            binding.settingsUseRecycleBin.toggle()
-            config.useRecycleBin = binding.settingsUseRecycleBin.isChecked
-            updateRecycleBinButtons()
-        }
-    }
-
-    private fun setupShowRecycleBin() {
-        binding.settingsShowRecycleBin.isChecked = config.showRecycleBinAtFolders
-        binding.settingsShowRecycleBinHolder.setOnClickListener {
-            binding.settingsShowRecycleBin.toggle()
-            config.showRecycleBinAtFolders = binding.settingsShowRecycleBin.isChecked
-            updateRecycleBinButtons()
-        }
-    }
-
-    private fun setupShowRecycleBinLast() {
-        binding.settingsShowRecycleBinLast.isChecked = config.showRecycleBinLast
-        binding.settingsShowRecycleBinLastHolder.setOnClickListener {
-            binding.settingsShowRecycleBinLast.toggle()
-            config.showRecycleBinLast = binding.settingsShowRecycleBinLast.isChecked
-            if (config.showRecycleBinLast) {
-                config.removePinnedFolders(setOf(RECYCLE_BIN))
-            }
-        }
-    }
-
-    private fun updateRecycleBinButtons() {
-        binding.settingsShowRecycleBinLastHolder.beVisibleIf(config.useRecycleBin && config.showRecycleBinAtFolders)
-        binding.settingsEmptyRecycleBinHolder.beVisibleIf(config.useRecycleBin)
-        binding.settingsShowRecycleBinHolder.beVisibleIf(config.useRecycleBin)
-    }
-
-    private fun setupEmptyRecycleBin() {
-        ensureBackgroundThread {
-            try {
-                mRecycleBinContentSize = mediaDB.getDeletedMedia().sumByLong { medium ->
-                    val size = medium.size
-                    if (size == 0L) {
-                        val path = medium.path.removePrefix(RECYCLE_BIN).prependIndent(recycleBinPath)
-                        File(path).length()
-                    } else {
-                        size
-                    }
-                }
-            } catch (ignored: Exception) {
-            }
-
-            runOnUiThread {
-                binding.settingsEmptyRecycleBinSize.text = mRecycleBinContentSize.formatSize()
-            }
-        }
-
-        binding.settingsEmptyRecycleBinHolder.setOnClickListener {
-            if (mRecycleBinContentSize == 0L) {
-                toast(org.fossify.commons.R.string.recycle_bin_empty)
-            } else {
-                showRecycleBinEmptyingDialog {
-                    emptyTheRecycleBin()
-                    mRecycleBinContentSize = 0L
-                    binding.settingsEmptyRecycleBinSize.text = 0L.formatSize()
-                }
-            }
-        }
-    }
-
-    private fun setupClearCache() {
-        ensureBackgroundThread {
-            val size = cacheDir.getProperSize(true).formatSize()
-            runOnUiThread {
-                binding.settingsClearCacheSize.text = size
-            }
-        }
-
-        binding.settingsClearCacheHolder.setOnClickListener {
-            ensureBackgroundThread {
-                cacheDir.deleteRecursively()
-                runOnUiThread {
-                    binding.settingsClearCacheSize.text = cacheDir.getProperSize(true).formatSize()
-                }
-            }
-        }
-    }
-
-    private fun setupExportFavorites() {
-        binding.settingsExportFavoritesHolder.setOnClickListener {
-            if (isQPlus()) {
-                ExportFavoritesDialog(this, getExportFavoritesFilename(), true) { path, filename ->
-                    Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TITLE, filename)
-                        addCategory(Intent.CATEGORY_OPENABLE)
-
-                        try {
-                            startActivityForResult(this, SELECT_EXPORT_FAVORITES_FILE_INTENT)
-                        } catch (e: ActivityNotFoundException) {
-                            toast(org.fossify.commons.R.string.system_service_disabled, Toast.LENGTH_LONG)
-                        } catch (e: Exception) {
-                            showErrorToast(e)
-                        }
-                    }
-                }
-            } else {
-                handlePermission(PERMISSION_WRITE_STORAGE) {
-                    if (it) {
-                        ExportFavoritesDialog(this, getExportFavoritesFilename(), false) { path, filename ->
-                            val file = File(path)
-                            getFileOutputStream(file.toFileDirItem(this), true) {
-                                exportFavoritesTo(it)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun exportFavoritesTo(outputStream: OutputStream?) {
-        if (outputStream == null) {
-            toast(org.fossify.commons.R.string.unknown_error_occurred)
-            return
-        }
-
-        ensureBackgroundThread {
-            val favoritePaths = favoritesDB.getValidFavoritePaths()
-            if (favoritePaths.isNotEmpty()) {
-                outputStream.bufferedWriter().use { out ->
-                    favoritePaths.forEach { path ->
-                        out.writeLn(path)
-                    }
-                }
-
-                toast(org.fossify.commons.R.string.exporting_successful)
-            } else {
-                toast(org.fossify.commons.R.string.no_items_found)
-            }
-        }
-    }
-
-    private fun getExportFavoritesFilename(): String {
-        val appName = baseConfig.appId.removeSuffix(".debug").removePrefix("org.fossify.")
-        return "$appName-favorites_${getCurrentFormattedDateTime()}"
-    }
-
-    private fun setupImportFavorites() {
-        binding.settingsImportFavoritesHolder.setOnClickListener {
-            if (isQPlus()) {
-                Intent(Intent.ACTION_GET_CONTENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
+    private fun exportFavorites() {
+        if (isQPlus()) {
+            ExportFavoritesDialog(this, getExportFavoritesFilename(), true) { path, filename ->
+                Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     type = "text/plain"
-                    startActivityForResult(this, SELECT_IMPORT_FAVORITES_FILE_INTENT)
-                }
-            } else {
-                handlePermission(PERMISSION_READ_STORAGE) {
-                    if (it) {
-                        FilePickerDialog(this) {
-                            ensureBackgroundThread {
-                                importFavorites(File(it).inputStream())
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun importFavorites(inputStream: InputStream?) {
-        if (inputStream == null) {
-            toast(org.fossify.commons.R.string.unknown_error_occurred)
-            return
-        }
-
-        ensureBackgroundThread {
-            var importedItems = 0
-            inputStream.bufferedReader().use {
-                while (true) {
+                    putExtra(Intent.EXTRA_TITLE, filename)
+                    addCategory(Intent.CATEGORY_OPENABLE)
                     try {
-                        val line = it.readLine() ?: break
-                        if (getDoesFilePathExist(line)) {
-                            val favorite = getFavoriteFromPath(line)
-                            favoritesDB.insert(favorite)
-                            importedItems++
-                        }
+                        startActivityForResult(this, SELECT_EXPORT_FAVORITES_FILE_INTENT)
+                    } catch (e: ActivityNotFoundException) {
+                        toast(org.fossify.commons.R.string.system_service_disabled, Toast.LENGTH_LONG)
                     } catch (e: Exception) {
                         showErrorToast(e)
                     }
                 }
             }
-
-            toast(if (importedItems > 0) org.fossify.commons.R.string.importing_successful else org.fossify.commons.R.string.no_entries_for_importing)
+        } else {
+            handlePermission(PERMISSION_WRITE_STORAGE) {
+                if (it) {
+                    ExportFavoritesDialog(this, getExportFavoritesFilename(), false) { path, filename ->
+                        val file = File(path)
+                        getFileOutputStream(file.toFileDirItem(this), true) { exportFavoritesTo(it) }
+                    }
+                }
+            }
         }
     }
 
-    private fun setupExportSettings() {
-        binding.settingsExportHolder.setOnClickListener {
-            val configItems = LinkedHashMap<String, Any>().apply {
+    private fun importFavoritesFlow() {
+        if (isQPlus()) {
+            Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "text/plain"
+                startActivityForResult(this, SELECT_IMPORT_FAVORITES_FILE_INTENT)
+            }
+        } else {
+            handlePermission(PERMISSION_READ_STORAGE) {
+                if (it) {
+                    FilePickerDialog(this) {
+                        ensureBackgroundThread { importFavorites(File(it).inputStream()) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun importSettingsFlow() {
+        if (isQPlus()) {
+            Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "text/plain"
+                startActivityForResult(this, PICK_IMPORT_SOURCE_INTENT)
+            }
+        } else {
+            handlePermission(PERMISSION_READ_STORAGE) {
+                if (it) {
+                    FilePickerDialog(this) {
+                        ensureBackgroundThread { parseFile(File(it).inputStream()) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun exportSettingsData(): LinkedHashMap<String, Any> {
+
+        return LinkedHashMap<String, Any>().apply {
                 put(TEXT_COLOR, config.textColor)
                 put(BACKGROUND_COLOR, config.backgroundColor)
                 put(PRIMARY_COLOR, config.primaryColor)
@@ -1000,29 +861,74 @@ class SettingsActivity : SimpleActivity() {
                 put(SEARCH_ALL_FILES_BY_DEFAULT, config.searchAllFilesByDefault)
             }
 
-            exportSettings(configItems)
+
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, resultData: Intent?) {
+        super.onActivityResult(requestCode, resultCode, resultData)
+        if (requestCode == PICK_IMPORT_SOURCE_INTENT && resultCode == Activity.RESULT_OK && resultData != null && resultData.data != null) {
+            val inputStream = contentResolver.openInputStream(resultData.data!!)
+            parseFile(inputStream)
+        } else if (requestCode == SELECT_EXPORT_FAVORITES_FILE_INTENT && resultCode == Activity.RESULT_OK && resultData != null && resultData.data != null) {
+            val outputStream = contentResolver.openOutputStream(resultData.data!!)
+            exportFavoritesTo(outputStream)
+        } else if (requestCode == SELECT_IMPORT_FAVORITES_FILE_INTENT && resultCode == Activity.RESULT_OK && resultData != null && resultData.data != null) {
+            val inputStream = contentResolver.openInputStream(resultData.data!!)
+            importFavorites(inputStream)
         }
     }
 
-    private fun setupImportSettings() {
-        binding.settingsImportHolder.setOnClickListener {
-            if (isQPlus()) {
-                Intent(Intent.ACTION_GET_CONTENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "text/plain"
-                    startActivityForResult(this, PICK_IMPORT_SOURCE_INTENT)
+    private fun exportFavoritesTo(outputStream: OutputStream?) {
+        if (outputStream == null) {
+            toast(org.fossify.commons.R.string.unknown_error_occurred)
+            return
+        }
+
+        ensureBackgroundThread {
+            val favoritePaths = favoritesDB.getValidFavoritePaths()
+            if (favoritePaths.isNotEmpty()) {
+                outputStream.bufferedWriter().use { out ->
+                    favoritePaths.forEach { path ->
+                        out.writeLn(path)
+                    }
                 }
+
+                toast(org.fossify.commons.R.string.exporting_successful)
             } else {
-                handlePermission(PERMISSION_READ_STORAGE) {
-                    if (it) {
-                        FilePickerDialog(this) {
-                            ensureBackgroundThread {
-                                parseFile(File(it).inputStream())
-                            }
+                toast(org.fossify.commons.R.string.no_items_found)
+            }
+        }
+    }
+
+    private fun getExportFavoritesFilename(): String {
+        val appName = baseConfig.appId.removeSuffix(".debug").removePrefix("org.fossify.")
+        return "$appName-favorites_${getCurrentFormattedDateTime()}"
+    }
+
+    private fun importFavorites(inputStream: InputStream?) {
+        if (inputStream == null) {
+            toast(org.fossify.commons.R.string.unknown_error_occurred)
+            return
+        }
+
+        ensureBackgroundThread {
+            var importedItems = 0
+            inputStream.bufferedReader().use {
+                while (true) {
+                    try {
+                        val line = it.readLine() ?: break
+                        if (getDoesFilePathExist(line)) {
+                            val favorite = getFavoriteFromPath(line)
+                            favoritesDB.insert(favorite)
+                            importedItems++
                         }
+                    } catch (e: Exception) {
+                        showErrorToast(e)
                     }
                 }
             }
+
+            toast(if (importedItems > 0) org.fossify.commons.R.string.importing_successful else org.fossify.commons.R.string.no_entries_for_importing)
         }
     }
 
@@ -1160,7 +1066,8 @@ class SettingsActivity : SimpleActivity() {
 
         toast(if (configValues.size > 0) org.fossify.commons.R.string.settings_imported_successfully else org.fossify.commons.R.string.no_entries_for_importing)
         runOnUiThread {
-            setupSettingItems()
+            revision++
         }
     }
+
 }

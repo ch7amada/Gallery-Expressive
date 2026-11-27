@@ -1,32 +1,35 @@
 package org.fossify.gallery.dialogs
 
-import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.res.stringResource
 import org.fossify.commons.activities.BaseSimpleActivity
-import org.fossify.commons.extensions.getAlertDialogBuilder
-import org.fossify.commons.extensions.setupDialogStuff
 import org.fossify.gallery.R
 
 class AllFilesPermissionDialog(
     val activity: BaseSimpleActivity, message: String = "", val callback: (result: Boolean) -> Unit, val neutralPressed: () -> Unit
 ) {
-    private var dialog: AlertDialog? = null
-
     init {
-        val view = activity.layoutInflater.inflate(org.fossify.commons.R.layout.dialog_message, null)
-        view.findViewById<TextView>(R.id.message).text = message
-
-        activity.getAlertDialogBuilder().setPositiveButton(R.string.all_files) { dialog, which -> positivePressed() }
-            .setNeutralButton(R.string.media_only) { dialog, which -> neutralPressed() }
-            .apply {
-                activity.setupDialogStuff(view, this) { alertDialog ->
-                    dialog = alertDialog
-                }
+        activity.showGalleryComposeDialog { dismiss ->
+            ExpressiveDialog(
+                onDismissRequest = dismiss,
+                confirmText = stringResource(R.string.all_files),
+                onConfirm = {
+                    dismiss()
+                    callback(true)
+                },
+                neutralText = stringResource(R.string.media_only),
+                onNeutral = {
+                    dismiss()
+                    neutralPressed()
+                },
+            ) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
-    }
-
-    private fun positivePressed() {
-        dialog?.dismiss()
-        callback(true)
+        }
     }
 }

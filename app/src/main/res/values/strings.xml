@@ -2,6 +2,8 @@
 <resources>
     <string name="app_launcher_name">Gallery</string>
     <string name="edit">Edit</string>
+    <string name="recent_photos">Recent photos</string>
+    <string name="recent_camera_photos">Recent camera photos</string>
     <string name="open_camera">Open camera</string>
     <string name="hidden">(hidden)</string>
     <string name="excluded">(excluded)</string>
