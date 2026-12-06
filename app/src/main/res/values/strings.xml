@@ -49,6 +49,15 @@
 
     <!-- Filter -->
     <string name="filter_media">Filter media</string>
+    <string name="filter_tab_folders">Folders</string>
+    <string name="filter_tab_media_types">Media types</string>
+    <string name="filter_folders_all_shown">Showing all folders, including new ones</string>
+    <string name="filter_folders_selected_summary">Showing %1$d of %2$d folders · New folders stay hidden</string>
+    <string name="filter_folders_select_at_least_one">Select at least one folder</string>
+    <string name="filter_folders_show_all">Show all</string>
+    <string name="filter_folders_deselect_all">Deselect all</string>
+    <string name="filter_folders_empty">No folders available</string>
+    <string name="change_filters">Change filters</string>
     <string name="images">Images</string>
     <string name="videos">Videos</string>
     <string name="gifs">GIFs</string>

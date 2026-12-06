@@ -166,7 +166,7 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
             emptyBody = null,
             emptyActionLabel = null,
             onEmptyAction = null,
-            gridContent = { modifier, topPadding ->
+            gridContent = { modifier, topPadding, bottomClearance ->
                 revision
                 key(viewType, queryState.isEmpty()) {
                     MediaBrowseGrid(
@@ -183,8 +183,9 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
                         isRefreshing = false,
                         pullToRefresh = false,
                         onRefresh = {},
-                        bottomPadding = if (selectedMediaKeys.isNotEmpty()) 84.dp else 12.dp,
+                        bottomPadding = bottomClearance + if (selectedMediaKeys.isNotEmpty()) 84.dp else 12.dp,
                         topPadding = topPadding,
+                        selectionBarBottomPadding = bottomClearance,
                         modifier = modifier,
                         selectionBar = selectionBar,
                     )
@@ -280,7 +281,7 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
     }
 
     private fun getAllMedia() {
-        getCachedMedia("") {
+        getCachedMedia("", applyAllMediaFolderFilter = false) {
             if (it.isNotEmpty()) {
                 mAllMedia = it.clone() as ArrayList<ThumbnailItem>
             }
@@ -293,7 +294,12 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
 
     private fun startAsyncTask(updateItems: Boolean) {
         mCurrAsyncTask?.stopFetching()
-        mCurrAsyncTask = GetMediaAsynctask(applicationContext, "", showAll = true) {
+        mCurrAsyncTask = GetMediaAsynctask(
+            context = applicationContext,
+            mPath = "",
+            showAll = true,
+            applyAllMediaFolderFilter = false,
+        ) {
             mAllMedia = it.clone() as ArrayList<ThumbnailItem>
             runOnUiThread {
                 if (updateItems) {

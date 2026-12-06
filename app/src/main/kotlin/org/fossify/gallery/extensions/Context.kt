@@ -919,16 +919,126 @@ fun Context.getCachedDirectories(
     }
 }
 
+data class AllMediaFolderOption(
+    val path: String,
+    val distinctPath: String,
+    val name: String,
+    val parentLabel: String,
+    val thumbnailPath: String,
+    val mediaCount: Int,
+)
+
+fun Context.getAllMediaFilterableFolders(callback: (List<AllMediaFolderOption>) -> Unit) {
+    ensureBackgroundThread {
+        val directories = try {
+            directoryDB.getAll() as ArrayList<Directory>
+        } catch (e: Exception) {
+            ArrayList()
+        }
+
+        val shouldShowHidden = config.shouldShowHidden
+        val excludedPaths = if (config.temporarilyShowExcluded) HashSet() else config.excludedFolders
+        val includedPaths = config.includedFolders
+        val folderNoMediaStatuses = HashMap<String, Boolean>()
+        getNoMediaFoldersSync().forEach { folder ->
+            folderNoMediaStatuses["$folder/$NOMEDIA"] = true
+        }
+
+        val visibleDirs = directories.filterTo(ArrayList()) { dir ->
+            dir.path != RECYCLE_BIN &&
+                dir.path != FAVORITES &&
+                !config.isFolderProtected(dir.path) &&
+                dir.path.shouldFolderBeVisible(
+                    excludedPaths = excludedPaths,
+                    includedPaths = includedPaths,
+                    showHidden = shouldShowHidden,
+                    folderNoMediaStatuses = folderNoMediaStatuses,
+                ) { path, hasNoMedia ->
+                    folderNoMediaStatuses[path] = hasNoMedia
+                }
+        }
+
+        val seenDistinct = visibleDirs.mapTo(HashSet()) { it.path.getDistinctPath() }
+        val extraPaths = LinkedHashSet<String>()
+        extraPaths.addAll(MediaFetcher(this).getMediaFolderPaths())
+        if (config.allMediaFolderFilterEnabled) {
+            val otgPath = config.OTGPath
+            config.allMediaIncludedFolders.forEach { savedPath ->
+                if (getDoesFilePathExist(savedPath, otgPath)) {
+                    extraPaths.add(savedPath)
+                }
+            }
+        }
+
+        extraPaths.forEach { folderPath ->
+            val distinct = folderPath.getDistinctPath()
+            if (seenDistinct.add(distinct) &&
+                folderPath != RECYCLE_BIN &&
+                folderPath != FAVORITES &&
+                !config.isFolderProtected(folderPath)
+            ) {
+                val name = getFolderNameFromPath(folderPath)
+                visibleDirs.add(
+                    Directory(
+                        id = null,
+                        path = folderPath,
+                        tmb = "",
+                        name = name,
+                        mediaCnt = 0,
+                        modified = 0L,
+                        taken = 0L,
+                        size = 0L,
+                        location = getPathLocation(folderPath),
+                        types = 0,
+                        sortValue = name,
+                    )
+                )
+            }
+        }
+
+        val sorted = getSortedDirectories(
+            visibleDirs.distinctBy { it.path.getDistinctPath() }.toCollection(ArrayList())
+        )
+        val otgPath = config.OTGPath
+        val options = sorted.map { dir ->
+            val humanized = humanizePath(dir.path).trimEnd('/')
+            val parentLabel = humanized.substringBeforeLast('/', "")
+            val resolvedThumb = if (otgPath.isNotEmpty() && dir.tmb.startsWith(otgPath)) {
+                dir.tmb.getOTGPublicPath(applicationContext)
+            } else {
+                dir.tmb
+            }
+            AllMediaFolderOption(
+                path = dir.path,
+                distinctPath = dir.path.getDistinctPath(),
+                name = dir.name.ifEmpty { getFolderNameFromPath(dir.path) },
+                parentLabel = parentLabel,
+                thumbnailPath = resolvedThumb,
+                mediaCount = dir.mediaCnt,
+            )
+        }
+        callback(options)
+    }
+}
+
 fun Context.getCachedMedia(
     path: String,
     getVideosOnly: Boolean = false,
     getImagesOnly: Boolean = false,
+    applyAllMediaFolderFilter: Boolean = path.isEmpty(),
     callback: (ArrayList<ThumbnailItem>) -> Unit
 ) {
     ensureBackgroundThread {
         val mediaFetcher = MediaFetcher(this)
         val foldersToScan = if (path.isEmpty()) {
-            mediaFetcher.getFoldersToScan()
+            val visibleFolders = mediaFetcher.getFoldersToScan().filter {
+                it != RECYCLE_BIN && it != FAVORITES && !config.isFolderProtected(it)
+            }
+            if (applyAllMediaFolderFilter) {
+                config.filterAllMediaFolders(visibleFolders)
+            } else {
+                ArrayList(visibleFolders)
+            }
         } else {
             arrayListOf(path)
         }

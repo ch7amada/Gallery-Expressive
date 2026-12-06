@@ -11,6 +11,7 @@ import org.fossify.commons.helpers.SORT_BY_DATE_MODIFIED
 import org.fossify.commons.helpers.SORT_DESCENDING
 import org.fossify.commons.helpers.VIEW_TYPE_GRID
 import org.fossify.gallery.R
+import org.fossify.gallery.extensions.getDistinctPath
 import org.fossify.gallery.models.AlbumCover
 import java.util.Arrays
 import java.util.Locale
@@ -264,6 +265,35 @@ class Config(context: Context) : BaseConfig(context) {
     var filterMedia: Int
         get() = prefs.getInt(FILTER_MEDIA, getDefaultFileFilter())
         set(filterMedia) = prefs.edit().putInt(FILTER_MEDIA, filterMedia).apply()
+
+    var allMediaFolderFilterEnabled: Boolean
+        get() = prefs.getBoolean(ALL_MEDIA_FOLDER_FILTER_ENABLED, false)
+        set(enabled) = prefs.edit().putBoolean(ALL_MEDIA_FOLDER_FILTER_ENABLED, enabled).apply()
+
+    var allMediaIncludedFolders: MutableSet<String>
+        get() = HashSet(prefs.getStringSet(ALL_MEDIA_INCLUDED_FOLDERS, emptySet()) ?: emptySet())
+        set(folders) = prefs.edit().remove(ALL_MEDIA_INCLUDED_FOLDERS).putStringSet(ALL_MEDIA_INCLUDED_FOLDERS, folders).apply()
+
+    fun setAllMediaFolderFilter(enabled: Boolean, includedFolders: Set<String>) {
+        val cleaned = if (enabled) includedFolders.filter { it.isNotEmpty() }.toHashSet() else HashSet()
+        prefs.edit()
+            .putBoolean(ALL_MEDIA_FOLDER_FILTER_ENABLED, enabled)
+            .remove(ALL_MEDIA_INCLUDED_FOLDERS)
+            .putStringSet(ALL_MEDIA_INCLUDED_FOLDERS, cleaned)
+            .apply()
+    }
+
+    fun clearAllMediaFolderFilter() {
+        setAllMediaFolderFilter(enabled = false, includedFolders = emptySet())
+    }
+
+    fun filterAllMediaFolders(folders: Collection<String>): ArrayList<String> {
+        if (!allMediaFolderFilterEnabled) {
+            return ArrayList(folders)
+        }
+        val allowed = allMediaIncludedFolders.mapTo(HashSet()) { it.getDistinctPath() }
+        return folders.filterTo(ArrayList()) { allowed.contains(it.getDistinctPath()) }
+    }
 
     var dirColumnCnt: Int
         get() = prefs.getInt(getDirectoryColumnsField(), getDefaultDirectoryColumnCount())

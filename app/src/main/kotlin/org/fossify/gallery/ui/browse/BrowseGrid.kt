@@ -470,6 +470,7 @@ fun MediaBrowseGrid(
     bottomPadding: Dp,
     modifier: Modifier = Modifier,
     topPadding: Dp = 4.dp,
+    selectionBarBottomPadding: Dp = 0.dp,
     recentStrip: (@Composable () -> Unit)? = null,
     selectionBar: (@Composable () -> Unit)? = null,
 ) {
@@ -613,7 +614,7 @@ fun MediaBrowseGrid(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                    .padding(bottom = selectionBarBottomPadding + 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 selectionBar()
@@ -987,6 +988,7 @@ fun FolderBrowseGrid(
     bottomPadding: Dp,
     modifier: Modifier = Modifier,
     topPadding: Dp = 4.dp,
+    selectionBarBottomPadding: Dp = 0.dp,
     selectionBar: (@Composable () -> Unit)? = null,
 ) {
     val spacing = SpacingDp(style.spacingPx)
@@ -1117,7 +1119,7 @@ fun FolderBrowseGrid(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                    .padding(bottom = selectionBarBottomPadding + 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 selectionBar()

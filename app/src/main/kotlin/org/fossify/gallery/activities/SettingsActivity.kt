@@ -832,6 +832,8 @@ class SettingsActivity : SimpleActivity() {
                 put(PINNED_FOLDERS, TextUtils.join(",", config.pinnedFolders))
                 put(DISPLAY_FILE_NAMES, config.displayFileNames)
                 put(FILTER_MEDIA, config.filterMedia)
+                put(ALL_MEDIA_FOLDER_FILTER_ENABLED, config.allMediaFolderFilterEnabled)
+                put(ALL_MEDIA_INCLUDED_FOLDERS, Gson().toJson(config.allMediaIncludedFolders.toList()))
                 put(DIR_COLUMN_CNT, config.dirColumnCnt)
                 put(MEDIA_COLUMN_CNT, config.mediaColumnCnt)
                 put(SHOW_ALL, config.showAll)
@@ -1023,6 +1025,16 @@ class SettingsActivity : SimpleActivity() {
                 PINNED_FOLDERS -> config.addPinnedFolders(value.toStringSet())
                 DISPLAY_FILE_NAMES -> config.displayFileNames = value.toBoolean()
                 FILTER_MEDIA -> config.filterMedia = value.toInt()
+                ALL_MEDIA_FOLDER_FILTER_ENABLED -> config.allMediaFolderFilterEnabled = value.toBoolean()
+                ALL_MEDIA_INCLUDED_FOLDERS -> {
+                    val listType = object : TypeToken<List<String>>() {}.type
+                    val folders = try {
+                        Gson().fromJson<List<String>>(value.toString(), listType).orEmpty()
+                    } catch (ignored: Exception) {
+                        value.toStringSet().toList()
+                    }
+                    config.allMediaIncludedFolders = folders.filter { it.isNotEmpty() }.toHashSet()
+                }
                 DIR_COLUMN_CNT -> config.dirColumnCnt = value.toInt()
                 MEDIA_COLUMN_CNT -> config.mediaColumnCnt = value.toInt()
                 SHOW_ALL -> config.showAll = value.toBoolean()

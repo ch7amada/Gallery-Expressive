@@ -158,6 +158,7 @@ internal fun GlideThumbnail(
                 }
 
                 override fun onLoadCleared(placeholder: Drawable?) {
+                    if (!active) return
                     stopActiveAnimation()
                     drawable = null
                 }
@@ -193,6 +194,7 @@ internal fun GlideThumbnail(
                 }
 
                 override fun onLoadCleared(placeholder: Drawable?) {
+                    if (!active) return
                     stopActiveAnimation()
                     drawable = null
                 }

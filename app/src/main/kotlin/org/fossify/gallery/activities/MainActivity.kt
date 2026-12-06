@@ -260,6 +260,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
     private var mStoredTextColor = 0
     private var mStoredPrimaryColor = 0
     private var mStoredStyleString = ""
+    private var mStoredAllMediaFilterState = ""
 
     private var rootDestination by mutableStateOf(RootDestination.FOLDERS)
     private var displayedDirs by mutableStateOf<List<Directory>>(emptyList())
@@ -560,7 +561,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             emptyBody = emptyBodyState,
             emptyActionLabel = emptyActionState,
             onEmptyAction = emptyActionCallback,
-            gridContent = { modifier, topPadding ->
+            gridContent = { modifier, topPadding, bottomClearance ->
                 revision
                 key(rootDestination, viewType, isSearchActive, directoryReordering) {
                     if (allMedia) {
@@ -583,8 +584,9 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                                 refreshState = true
                                 loadRootAllMedia()
                             },
-                            bottomPadding = if (selectedMediaKeys.isNotEmpty()) 84.dp else 12.dp,
+                            bottomPadding = bottomClearance + if (selectedMediaKeys.isNotEmpty()) 84.dp else 12.dp,
                             topPadding = topPadding,
+                            selectionBarBottomPadding = bottomClearance,
                             modifier = modifier,
                             recentStrip = recentPreview?.takeIf { it.photos.isNotEmpty() }?.let { preview ->
                                 {
@@ -627,8 +629,9 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                                     getDirectories()
                                 }
                             },
-                            bottomPadding = if (selectedDirKeys.isNotEmpty() || directoryReordering) 84.dp else 12.dp,
+                            bottomPadding = bottomClearance + if (selectedDirKeys.isNotEmpty() || directoryReordering) 84.dp else 12.dp,
                             topPadding = topPadding,
+                            selectionBarBottomPadding = bottomClearance,
                             modifier = modifier,
                             selectionBar = dirSelectionBar,
                         )
@@ -685,7 +688,13 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
         if (mIsThirdPartyIntent) return pickerRootActions()
         return arrayListOf<GalleryAction>().apply {
             add(GalleryAction(getString(org.fossify.commons.R.string.sort_by), Icons.Rounded.Sort) { showSortingDialog() })
-            add(GalleryAction(getString(R.string.filter_media), Icons.Rounded.FilterAlt) { showFilterMediaDialog() })
+            add(
+                GalleryAction(
+                    label = getString(R.string.filter_media),
+                    icon = Icons.Rounded.FilterAlt,
+                    active = config.filterMedia != getDefaultFileFilter(),
+                ) { showFilterMediaDialog() }
+            )
             add(GalleryAction(getString(org.fossify.commons.R.string.change_view_type), Icons.Rounded.GridView) { changeViewType() })
             add(GalleryAction(getString(R.string.open_camera), Icons.Rounded.PhotoCamera) { launchCamera() })
             if (config.viewTypeFolders == VIEW_TYPE_GRID) {
@@ -737,7 +746,13 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             add(GalleryAction(getString(org.fossify.commons.R.string.toggle_filename), Icons.Rounded.Visibility) { toggleFilenameVisibility() })
         }
         add(GalleryAction(getString(org.fossify.commons.R.string.sort_by), Icons.Rounded.Sort) { showSortingDialog() })
-        add(GalleryAction(getString(R.string.filter_media), Icons.Rounded.FilterAlt) { showFilterMediaDialog() })
+        add(
+            GalleryAction(
+                label = getString(R.string.filter_media),
+                icon = Icons.Rounded.FilterAlt,
+                active = config.allMediaFolderFilterEnabled || config.filterMedia != getDefaultFileFilter(),
+            ) { showFilterMediaDialog() }
+        )
         add(GalleryAction(getString(org.fossify.commons.R.string.change_view_type), Icons.Rounded.GridView) { changeViewType() })
         add(GalleryAction(getString(R.string.open_camera), Icons.Rounded.PhotoCamera) { launchCamera() })
         add(GalleryAction(getString(R.string.group_by), Icons.Rounded.Folder) { showGroupByDialog() })
@@ -876,13 +891,16 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             runOnUiThread {
                 if (generation != searchGeneration) return@runOnUiThread
                 if (allItems.isEmpty() && !refreshState) {
+                    val hasActiveFilters = config.allMediaFolderFilterEnabled || config.filterMedia != getDefaultFileFilter()
                     emptyTitleState = getString(org.fossify.commons.R.string.no_items_found)
                     emptyBodyState = getString(R.string.no_media_with_filters)
-                    emptyActionState = null
-                    emptyActionCallback = null
+                    emptyActionState = if (hasActiveFilters) getString(R.string.change_filters) else null
+                    emptyActionCallback = if (hasActiveFilters) ({ showFilterMediaDialog() }) else null
                 } else {
                     emptyTitleState = null
                     emptyBodyState = null
+                    emptyActionState = null
+                    emptyActionCallback = null
                 }
                 if (displayedMedia !== allItems) {
                     displayedMedia = allItems
@@ -956,9 +974,16 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             setupAdapter(mDirs, searchQuery, forceRecreate = true)
         }
 
+        val allMediaFilterState = currentAllMediaFilterState()
+        val allMediaFilterChanged = mStoredAllMediaFilterState != allMediaFilterState
+        if (allMediaFilterChanged) {
+            mStoredAllMediaFilterState = allMediaFilterState
+            layoutRevision++
+        }
+
         if (!isSearchActive) {
             if (rootDestination == RootDestination.ALL_MEDIA) {
-                if (rootMedia.isEmpty()) loadRootAllMedia()
+                if (rootMedia.isEmpty() || allMediaFilterChanged) loadRootAllMedia()
             } else {
                 tryLoadGallery()
             }
@@ -1072,7 +1097,13 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             mStoredCropThumbnails = cropThumbnails
             mStoredScrollHorizontally = scrollHorizontally
             mStoredStyleString = "$folderStyle$showFolderMediaCount$limitFolderTitle"
+            mStoredAllMediaFilterState = currentAllMediaFilterState()
         }
+    }
+
+    private fun currentAllMediaFilterState(): String {
+        val included = config.allMediaIncludedFolders.sorted().joinToString("|")
+        return "${config.filterMedia}|${config.allMediaFolderFilterEnabled}|$included"
     }
 
     private fun startNewPhotoFetcher() {
@@ -1217,10 +1248,26 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
     }
 
     private fun showFilterMediaDialog() {
-        FilterMediaDialog(this) {
-            mShouldStopFetching = true
-            refreshState = true
-            getDirectories()
+        val previousMediaFilter = config.filterMedia
+        val isAllMedia = rootDestination == RootDestination.ALL_MEDIA
+        FilterMediaDialog(this, showFolderFilter = isAllMedia) {
+            mStoredAllMediaFilterState = currentAllMediaFilterState()
+            layoutRevision++
+            if (isAllMedia) {
+                if (config.filterMedia != previousMediaFilter) {
+                    mDirs.clear()
+                    displayedDirs = emptyList()
+                }
+                loadRootAllMedia()
+            } else {
+                if (config.filterMedia != previousMediaFilter) {
+                    rootMedia = emptyList()
+                    displayedMedia = emptyList()
+                }
+                mShouldStopFetching = true
+                refreshState = true
+                getDirectories()
+            }
         }
     }
 

@@ -49,6 +49,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExpandedFullScreenContainedSearchBar
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -380,19 +381,27 @@ fun GalleryBottomNavigation(
                     )
                 }
             }
-            FilledIconButton(
-                onClick = onSearch,
+            Surface(
                 modifier = Modifier.size(52.dp),
                 shape = CircleShape,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = colors.surfaceContainerHighest,
-                    contentColor = colors.onSurface,
-                ),
+                color = colors.surfaceContainerHighest,
+                tonalElevation = 3.dp,
+                shadowElevation = 6.dp,
             ) {
-                Icon(
-                    Icons.Rounded.Search,
-                    contentDescription = stringResource(org.fossify.commons.R.string.search),
-                )
+                FilledIconButton(
+                    onClick = onSearch,
+                    modifier = Modifier.fillMaxSize(),
+                    shape = CircleShape,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = colors.onSurface,
+                    ),
+                ) {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = stringResource(org.fossify.commons.R.string.search),
+                    )
+                }
             }
         }
     }
@@ -402,6 +411,7 @@ data class GalleryAction(
     val label: String,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val enabled: Boolean = true,
+    val active: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -422,8 +432,21 @@ fun GalleryTopActions(
     ) {
         leading?.invoke()
         visible.forEach { action ->
-            IconButton(onClick = action.onClick, enabled = action.enabled) {
-                Icon(action.icon, contentDescription = action.label, tint = MaterialTheme.colorScheme.onSurface)
+            if (action.active) {
+                FilledTonalIconButton(
+                    onClick = action.onClick,
+                    enabled = action.enabled,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                ) {
+                    Icon(action.icon, contentDescription = action.label)
+                }
+            } else {
+                IconButton(onClick = action.onClick, enabled = action.enabled) {
+                    Icon(action.icon, contentDescription = action.label, tint = MaterialTheme.colorScheme.onSurface)
+                }
             }
         }
         if (overflow.isNotEmpty()) {
@@ -437,9 +460,10 @@ fun GalleryTopActions(
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     overflow.forEach { action ->
+                        val tint = if (action.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         DropdownMenuItem(
-                            text = { Text(action.label) },
-                            leadingIcon = { Icon(action.icon, contentDescription = null) },
+                            text = { Text(action.label, color = tint) },
+                            leadingIcon = { Icon(action.icon, contentDescription = null, tint = tint) },
                             enabled = action.enabled,
                             onClick = {
                                 expanded = false

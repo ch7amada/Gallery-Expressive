@@ -14,7 +14,8 @@ import org.fossify.gallery.models.ThumbnailItem
 
 class GetMediaAsynctask(
     val context: Context, val mPath: String, val isPickImage: Boolean = false, val isPickVideo: Boolean = false,
-    val showAll: Boolean, val callback: (media: ArrayList<ThumbnailItem>) -> Unit
+    val showAll: Boolean, val applyAllMediaFolderFilter: Boolean = showAll,
+    val callback: (media: ArrayList<ThumbnailItem>) -> Unit
 ) :
     AsyncTask<Void, Void, ArrayList<ThumbnailItem>>() {
     private val mediaFetcher = MediaFetcher(context)
@@ -38,8 +39,13 @@ class GetMediaAsynctask(
         val dateTakens = if (getProperDateTaken) mediaFetcher.getDateTakens() else HashMap()
 
         val media = if (showAll) {
-            val foldersToScan = mediaFetcher.getFoldersToScan().filter {
+            val visibleFolders = mediaFetcher.getFoldersToScan().filter {
                 it != RECYCLE_BIN && it != FAVORITES && !context.config.isFolderProtected(it)
+            }
+            val foldersToScan = if (applyAllMediaFolderFilter) {
+                context.config.filterAllMediaFolders(visibleFolders)
+            } else {
+                visibleFolders
             }
             val android11Files = mediaFetcher.getAndroid11FolderMedia(
                 isPickImage = isPickImage,

@@ -137,6 +137,49 @@ class MediaFetcher(val context: Context) {
         }
     }
 
+    /** Returns visible folder paths that actually contain media files in MediaStore (without injecting empty DCIM/Pictures roots). */
+    fun getMediaFolderPaths(): ArrayList<String> {
+        return try {
+            val filterMedia = getDefaultFileFilter() or TYPE_PORTRAITS
+            val uri = Files.getContentUri("external")
+            val projection = arrayOf(Images.Media.DATA)
+            val selection = getSelectionQuery(filterMedia)
+            val selectionArgs = getSelectionArgsQuery(filterMedia).toTypedArray()
+            val folders = LinkedHashSet<String>()
+            val foldersToIgnore = arrayListOf("/storage/emulated/legacy")
+
+            context.contentResolver.query(uri, projection, selection, selectionArgs, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    do {
+                        val path = cursor.getStringValue(Images.Media.DATA) ?: continue
+                        val parentPath = File(path).parent ?: continue
+                        if (!foldersToIgnore.contains(parentPath)) {
+                            folders.add(parentPath)
+                        }
+                    } while (cursor.moveToNext())
+                }
+            }
+
+            val config = context.config
+            val shouldShowHidden = config.shouldShowHidden
+            val excludedPaths = if (config.temporarilyShowExcluded) HashSet() else config.excludedFolders
+            val includedPaths = config.includedFolders
+            val folderNoMediaStatuses = HashMap<String, Boolean>()
+            context.getNoMediaFoldersSync().forEach { folder ->
+                folderNoMediaStatuses["$folder/$NOMEDIA"] = true
+            }
+
+            folders.distinctBy { it.getDistinctPath() }.filterTo(ArrayList()) {
+                it != RECYCLE_BIN && it != FAVORITES && !config.isFolderProtected(it) &&
+                    it.shouldFolderBeVisible(excludedPaths, includedPaths, shouldShowHidden, folderNoMediaStatuses) { path, hasNoMedia ->
+                        folderNoMediaStatuses[path] = hasNoMedia
+                    }
+            }
+        } catch (e: Exception) {
+            ArrayList()
+        }
+    }
+
     private fun getLatestFileFolders(): LinkedHashSet<String> {
         val uri = Files.getContentUri("external")
         val projection = arrayOf(Images.ImageColumns.DATA)

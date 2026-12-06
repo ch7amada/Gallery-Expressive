@@ -70,7 +70,7 @@ fun RootBrowseScreen(
     emptyActionLabel: String?,
     onEmptyAction: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    gridContent: @Composable (Modifier, Dp) -> Unit,
+    gridContent: @Composable (Modifier, Dp, Dp) -> Unit,
 ) {
     BoxWithConstraints(
         modifier = modifier
@@ -283,7 +283,7 @@ private fun SearchResults(
     emptyBody: String?,
     emptyActionLabel: String?,
     onEmptyAction: (() -> Unit)?,
-    gridContent: @Composable (Modifier, Dp) -> Unit,
+    gridContent: @Composable (Modifier, Dp, Dp) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().imePadding()) {
         if (query.isNotEmpty() && countLabel.isNotEmpty()) {
@@ -316,7 +316,7 @@ private fun GridArea(
     onEmptyAction: (() -> Unit)?,
     bottomClearance: Dp,
     topPadding: Dp,
-    gridContent: @Composable (Modifier, Dp) -> Unit,
+    gridContent: @Composable (Modifier, Dp, Dp) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier) {
@@ -326,13 +326,15 @@ private fun GridArea(
                 body = emptyBody,
                 actionLabel = emptyActionLabel,
                 onAction = onEmptyAction,
+                modifier = Modifier.padding(top = topPadding, bottom = bottomClearance),
             )
         } else {
+            // Let the scroll viewport span full height behind the floating bottom bar;
+            // the grid applies bottomClearance as contentPadding so the last row clears it.
             gridContent(
-                Modifier
-                    .fillMaxSize()
-                    .padding(bottom = bottomClearance),
+                Modifier.fillMaxSize(),
                 topPadding,
+                bottomClearance,
             )
         }
     }

@@ -139,6 +139,7 @@ import org.fossify.gallery.helpers.SKIP_AUTHENTICATION
 import org.fossify.gallery.helpers.SLIDESHOW_START_ON_ENTER
 import org.fossify.gallery.helpers.VIDEO_PLAYER_APP
 import org.fossify.gallery.helpers.VIDEO_PLAYER_SYSTEM
+import org.fossify.gallery.helpers.getDefaultFileFilter
 import org.fossify.gallery.interfaces.MediaOperationsListener
 import org.fossify.gallery.models.Medium
 import org.fossify.gallery.models.ThumbnailItem
@@ -345,7 +346,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             emptyBody = emptyBodyState,
             emptyActionLabel = emptyActionState,
             onEmptyAction = emptyActionCallback,
-            gridContent = { modifier, topPadding ->
+            gridContent = { modifier, topPadding, bottomClearance ->
                 revision
                 key(viewType, searchActiveState, queryState.isEmpty()) {
                     MediaBrowseGrid(
@@ -369,8 +370,9 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                                 getMedia()
                             }
                         },
-                        bottomPadding = if (selectedMediaKeys.isNotEmpty()) 84.dp else 12.dp,
+                        bottomPadding = bottomClearance + if (selectedMediaKeys.isNotEmpty()) 84.dp else 12.dp,
                         topPadding = topPadding,
+                        selectionBarBottomPadding = bottomClearance,
                         modifier = modifier,
                         recentStrip = recentPreview?.takeIf { it.photos.isNotEmpty() }?.let { preview ->
                             {
@@ -406,7 +408,11 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             searchActiveState = true
         },
         GalleryAction(getString(org.fossify.commons.R.string.sort_by), Icons.Rounded.Sort) { showSortingDialog() },
-        GalleryAction(getString(R.string.filter_media), Icons.Rounded.FilterAlt) { showFilterMediaDialog() },
+        GalleryAction(
+            label = getString(R.string.filter_media),
+            icon = Icons.Rounded.FilterAlt,
+            active = config.filterMedia != getDefaultFileFilter() || (mShowAll && config.allMediaFolderFilterEnabled),
+        ) { showFilterMediaDialog() },
         GalleryAction(getString(org.fossify.commons.R.string.change_view_type), Icons.Rounded.GridView) { changeViewType() },
         GalleryAction(getString(R.string.group_by), Icons.Rounded.Folder) { showGroupByDialog() },
         GalleryAction(getString(org.fossify.commons.R.string.column_count), Icons.Rounded.Add) { changeColumnCount() },
@@ -677,7 +683,8 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     }
 
     private fun showFilterMediaDialog() {
-        FilterMediaDialog(this) {
+        FilterMediaDialog(this, showFolderFilter = mShowAll) {
+            layoutRevision++
             mLoadedInitialPhotos = false
             refreshState = true
             getMedia()
