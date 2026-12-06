@@ -805,6 +805,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
     }
 
     private fun openRootInViewPager(path: String) {
+        MediaActivity.mMedia = ArrayList(rootMedia.ifEmpty { displayedMedia })
         Intent(this, ViewPagerActivity::class.java).apply {
             putExtra(SKIP_AUTHENTICATION, shouldSkipAuthentication())
             putExtra(PATH, path)
@@ -1192,6 +1193,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
     private fun startSlideshow() {
         val item = rootMedia.firstOrNull { it is Medium } as? Medium ?: return
         hideKeyboard()
+        MediaActivity.mMedia = ArrayList(rootMedia)
         Intent(this, ViewPagerActivity::class.java).apply {
             putExtra(SKIP_AUTHENTICATION, true)
             putExtra(PATH, item.path)

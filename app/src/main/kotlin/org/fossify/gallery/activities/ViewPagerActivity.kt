@@ -28,8 +28,6 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.core.graphics.drawable.toDrawable
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,9 +60,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.exifinterface.media.ExifInterface
 import androidx.print.PrintHelper
 import androidx.viewpager.widget.ViewPager
@@ -199,7 +198,6 @@ import org.fossify.gallery.helpers.SHOW_FAVORITES
 import org.fossify.gallery.helpers.SHOW_NEXT_ITEM
 import org.fossify.gallery.helpers.SHOW_PREV_ITEM
 import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
-import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 import org.fossify.gallery.helpers.SHOW_RECYCLE_BIN
 import org.fossify.gallery.helpers.SKIP_AUTHENTICATION
 import org.fossify.gallery.helpers.SLIDESHOW_ANIMATION_FADE
@@ -257,14 +255,16 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     private lateinit var pagerHost: android.widget.FrameLayout
 
     override val contentHolder: View
-        get() = binding.fragmentHolder
+        get() = if (::pagerHost.isInitialized) pagerHost else binding.fragmentHolder
 
     override val appBarLayout: AppBarLayout
         get() = binding.mediumViewerAppbar
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pagerHost = android.widget.FrameLayout(this)
+        pagerHost = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+        }
         val pager = binding.viewPager
         (pager.parent as? android.view.ViewGroup)?.removeView(pager)
         pagerHost.addView(
@@ -274,11 +274,22 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             ),
         )
-        setContent {
-            GalleryExpressiveTheme {
-                ViewerContent()
+        val chromeOverlay = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                GalleryExpressiveTheme {
+                    ViewerChrome()
+                }
             }
         }
+        pagerHost.addView(
+            chromeOverlay,
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        setContentView(pagerHost)
 
         refreshMenuItems()
 
@@ -312,81 +323,85 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
 
     @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
     @Composable
-    private fun ViewerContent() {
+    private fun ViewerChrome() {
         val revision = viewerRevision
         val medium = getCurrentMedium()
-        Box(Modifier.fillMaxSize().background(ComposeColor.Black)) {
-            // Specialized renderer surface: the existing pager stays View-based.
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { pagerHost },
-            )
-            if (chromeVisible) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(start = 8.dp, end = 8.dp, top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { finish() }) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.cancel), tint = ComposeColor.White)
-                    }
-                    Text(
-                        text = viewerTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ComposeColor.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+        if (!chromeVisible) {
+            return
+        }
+        Box(Modifier.fillMaxSize()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(start = 8.dp, end = 8.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { finish() }) {
+                    Icon(
+                        Icons.Rounded.ArrowBack,
+                        contentDescription = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.cancel),
+                        tint = ComposeColor.White,
                     )
-                    if (medium?.isImage() == true) {
-                        IconButton(onClick = { rotateImage(90) }) {
-                            Icon(Icons.Rounded.RotateRight, contentDescription = getString(R.string.rotate), tint = ComposeColor.White)
+                }
+                Text(
+                    text = viewerTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ComposeColor.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (medium?.isImage() == true) {
+                    IconButton(onClick = { rotateImage(90) }) {
+                        Icon(
+                            Icons.Rounded.RotateRight,
+                            contentDescription = getString(R.string.rotate),
+                            tint = ComposeColor.White,
+                        )
+                    }
+                }
+                ViewerOverflowMenu(medium)
+            }
+            val bottomActions = if (config.bottomActions) config.visibleBottomActions else 0
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 12.dp),
+            ) {
+                HorizontalFloatingToolbar(expanded = true) {
+                    if (medium?.getIsInRecycleBin() == false && bottomActions and BOTTOM_ACTION_TOGGLE_FAVORITE != 0) {
+                        IconButton(onClick = { toggleFavorite(); viewerRevision++ }) {
+                            Icon(
+                                if (medium.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                contentDescription = getString(R.string.toggle_favorite),
+                            )
                         }
                     }
-                    ViewerOverflowMenu(medium)
-                }
-                val bottomActions = if (config.bottomActions) config.visibleBottomActions else 0
-                androidx.compose.foundation.layout.Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 12.dp),
-                ) {
-                    HorizontalFloatingToolbar(expanded = true) {
-                        if (medium?.getIsInRecycleBin() == false && bottomActions and BOTTOM_ACTION_TOGGLE_FAVORITE != 0) {
-                            IconButton(onClick = { toggleFavorite(); viewerRevision++ }) {
-                                Icon(
-                                    if (medium.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                    contentDescription = getString(R.string.toggle_favorite),
-                                )
-                            }
+                    if (bottomActions and BOTTOM_ACTION_EDIT != 0 && medium?.isSVG() == false) {
+                        IconButton(onClick = { openEditor(getCurrentPath()) }) {
+                            Icon(Icons.Rounded.Edit, contentDescription = getString(R.string.edit))
                         }
-                        if (bottomActions and BOTTOM_ACTION_EDIT != 0 && medium?.isSVG() == false) {
-                            IconButton(onClick = { openEditor(getCurrentPath()) }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = getString(R.string.edit))
-                            }
+                    }
+                    if (bottomActions and BOTTOM_ACTION_SHARE != 0) {
+                        IconButton(onClick = { shareMediumPath(getCurrentPath()) }) {
+                            Icon(Icons.Rounded.Share, contentDescription = getString(org.fossify.commons.R.string.share))
                         }
-                        if (bottomActions and BOTTOM_ACTION_SHARE != 0) {
-                            IconButton(onClick = { shareMediumPath(getCurrentPath()) }) {
-                                Icon(Icons.Rounded.Share, contentDescription = getString(org.fossify.commons.R.string.share))
-                            }
+                    }
+                    if (bottomActions and BOTTOM_ACTION_DELETE != 0) {
+                        IconButton(onClick = { checkDeleteConfirmation() }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = getString(org.fossify.commons.R.string.delete))
                         }
-                        if (bottomActions and BOTTOM_ACTION_DELETE != 0) {
-                            IconButton(onClick = { checkDeleteConfirmation() }) {
-                                Icon(Icons.Rounded.Delete, contentDescription = getString(org.fossify.commons.R.string.delete))
-                            }
+                    }
+                    if (bottomActions and BOTTOM_ACTION_ROTATE != 0 && medium?.isImage() == true) {
+                        IconButton(onClick = { rotateImage(90) }) {
+                            Icon(Icons.Rounded.RotateRight, contentDescription = getString(R.string.rotate))
                         }
-                        if (bottomActions and BOTTOM_ACTION_ROTATE != 0 && medium?.isImage() == true) {
-                            IconButton(onClick = { rotateImage(90) }) {
-                                Icon(Icons.Rounded.RotateRight, contentDescription = getString(R.string.rotate))
-                            }
-                        }
-                        if (bottomActions and BOTTOM_ACTION_PROPERTIES != 0) {
-                            IconButton(onClick = { showProperties() }) {
-                                Icon(Icons.Rounded.Info, contentDescription = getString(org.fossify.commons.R.string.properties))
-                            }
+                    }
+                    if (bottomActions and BOTTOM_ACTION_PROPERTIES != 0) {
+                        IconButton(onClick = { showProperties() }) {
+                            Icon(Icons.Rounded.Info, contentDescription = getString(org.fossify.commons.R.string.properties))
                         }
                     }
                 }
@@ -605,7 +620,12 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 mPath = savedPath.ifEmpty { intent.getStringExtra(PATH).orEmpty() }
 
                 // make sure "Open Recycle Bin" works well with "Show all folders content"
-                mShowAll = config.showAll && (mPath.isNotEmpty() && !mPath.startsWith(recycleBinPath))
+                val showAll = if (intent.hasExtra(SHOW_ALL)) {
+                    intent.getBooleanExtra(SHOW_ALL, false)
+                } else {
+                    config.showAll
+                }
+                mShowAll = showAll && (mPath.isNotEmpty() && !mPath.startsWith(recycleBinPath))
             } catch (e: Exception) {
                 showErrorToast(e)
                 finish()
@@ -637,6 +657,10 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         if (!getDoesFilePathExist(mPath) && getPortraitPath() == "") {
             finish()
             return
+        }
+
+        if (mMediaFiles.isNotEmpty() && getPortraitPath().isEmpty() && mMediaFiles.none { it.path.equals(mPath, true) }) {
+            mMediaFiles.clear()
         }
 
         showSystemUI()
