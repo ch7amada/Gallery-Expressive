@@ -44,4 +44,7 @@ data class Directory(
     fun isRecycleBin() = path == RECYCLE_BIN
 
     fun getKey() = ObjectKey("$path-$modified")
+
+    /** Includes the cover path so cover updates invalidate the cached folder thumbnail cleanly. */
+    fun getFastSignature(): String = "$path-$modified-$tmb"
 }

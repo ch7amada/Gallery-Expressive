@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -103,25 +104,28 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
         val isListView = viewType == VIEW_TYPE_LIST
         val horizontal = config.scrollHorizontally && viewType == VIEW_TYPE_GRID
         val columnCount = if (isListView) 1 else config.mediaColumnCnt
-        val style = MediaGridStyle(
-            list = isListView,
-            horizontal = horizontal,
-            displayFilenames = config.displayFileNames,
-            showFileTypes = config.showThumbnailFileTypes,
-            showVideoDuration = config.showThumbnailVideoDuration,
-            markFavorites = config.markFavoriteItems,
-            cropThumbnails = config.cropThumbnails,
-            animateGifs = config.animateGifs,
-            scrollHorizontally = config.scrollHorizontally,
-            roundedCorners = config.fileRoundedCorners,
-            spacingPx = config.thumbnailSpacing,
-        )
+        val mediaCount = remember(displayedMedia) { displayedMedia.count { it is Medium } }
+        val style = remember(isListView, horizontal, revision) {
+            MediaGridStyle(
+                list = isListView,
+                horizontal = horizontal,
+                displayFilenames = config.displayFileNames,
+                showFileTypes = config.showThumbnailFileTypes,
+                showVideoDuration = config.showThumbnailVideoDuration,
+                markFavorites = config.markFavoriteItems,
+                cropThumbnails = config.cropThumbnails,
+                animateGifs = config.animateGifs,
+                scrollHorizontally = config.scrollHorizontally,
+                roundedCorners = config.fileRoundedCorners,
+                spacingPx = config.thumbnailSpacing,
+            )
+        }
         val selectionBar: (@Composable () -> Unit)? = if (selectedMediaKeys.isNotEmpty()) {
             {
                 BrowseSelectionToolbar(
                     selectionCount = selectedMediaKeys.size,
                     menuId = R.menu.cab_media,
-                    selectionKey = selectedMediaKeys to displayedMedia.hashCode(),
+                    selectionKey = selectedMediaKeys to revision,
                     prepareMenu = { menu -> mediaSelectionActions.prepareMenu(menu, selectedMediaItems()) },
                     onAction = { id -> mediaSelectionActions.actionItemPressed(id, selectedMediaItems()) },
                     onClear = { selectedMediaKeys = emptySet() },
@@ -138,8 +142,8 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
             title = getString(org.fossify.commons.R.string.search),
             countLabel = resources.getQuantityString(
                 org.fossify.commons.R.plurals.items,
-                displayedMedia.count { it is Medium },
-                displayedMedia.count { it is Medium }
+                mediaCount,
+                mediaCount
             ),
             query = queryState,
             onQueryChange = { text ->
@@ -209,21 +213,30 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
 
     private fun textChanged(text: String) {
         val generation = ++searchGeneration
+        if (text.isEmpty()) {
+            val allItems = ArrayList(mAllMedia)
+            runOnUiThread {
+                if (generation != searchGeneration) return@runOnUiThread
+                emptyText = null
+                displayedMedia = allItems
+            }
+            return
+        }
+        val source = ArrayList(mAllMedia)
         ensureBackgroundThread {
             try {
-                val filtered = mAllMedia.filter { it is Medium && it.name.contains(text, true) } as ArrayList
+                val filtered = source.filter { it is Medium && it.name.contains(text, true) } as ArrayList
                 filtered.sortBy { it is Medium && !it.name.startsWith(text, true) }
                 val grouped = MediaFetcher(applicationContext).groupMedia(filtered as ArrayList<Medium>, "")
                 if (generation != searchGeneration) return@ensureBackgroundThread
                 runOnUiThread {
                     if (generation != searchGeneration) return@runOnUiThread
-                    emptyText = if (grouped.isEmpty() && text.isNotEmpty()) {
+                    emptyText = if (grouped.isEmpty()) {
                         getString(org.fossify.commons.R.string.no_items_found)
                     } else {
                         null
                     }
                     displayedMedia = grouped
-                    layoutRevision++
                 }
             } catch (ignored: Exception) {
             }

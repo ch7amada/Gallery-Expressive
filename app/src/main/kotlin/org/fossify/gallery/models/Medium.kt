@@ -108,6 +108,9 @@ data class Medium(
         return "$path-$lastModified-$size"
     }
 
+    /** Non-blocking cache signature safe for main-thread thumbnail binding during scrolling. */
+    fun getFastSignature(): String = "$path-$modified-$size"
+
     fun getKey() = ObjectKey(getSignature())
 
     fun toFileDirItem() = FileDirItem(path, name, false, 0, size, modified, mediaStoreId)

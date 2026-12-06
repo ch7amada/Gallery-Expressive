@@ -38,12 +38,34 @@ class GetMediaAsynctask(
         val dateTakens = if (getProperDateTaken) mediaFetcher.getDateTakens() else HashMap()
 
         val media = if (showAll) {
-            val foldersToScan = mediaFetcher.getFoldersToScan().filter { it != RECYCLE_BIN && it != FAVORITES && !context.config.isFolderProtected(it) }
+            val foldersToScan = mediaFetcher.getFoldersToScan().filter {
+                it != RECYCLE_BIN && it != FAVORITES && !context.config.isFolderProtected(it)
+            }
+            val android11Files = mediaFetcher.getAndroid11FolderMedia(
+                isPickImage = isPickImage,
+                isPickVideo = isPickVideo,
+                favoritePaths = favoritePaths,
+                getFavoritePathsOnly = false,
+                getProperDateTaken = getProperDateTaken,
+                dateTakens = dateTakens,
+            )
             val media = ArrayList<Medium>()
-            foldersToScan.forEach {
+            for (folder in foldersToScan) {
+                if (mediaFetcher.shouldStop) {
+                    return ArrayList()
+                }
                 val newMedia = mediaFetcher.getFilesFrom(
-                    it, isPickImage, isPickVideo, getProperDateTaken, getProperLastModified, getProperFileSize,
-                    favoritePaths, getVideoDurations, lastModifieds, dateTakens.clone() as HashMap<String, Long>, null
+                    curPath = folder,
+                    isPickImage = isPickImage,
+                    isPickVideo = isPickVideo,
+                    getProperDateTaken = getProperDateTaken,
+                    getProperLastModified = getProperLastModified,
+                    getProperFileSize = getProperFileSize,
+                    favoritePaths = favoritePaths,
+                    getVideoDurations = getVideoDurations,
+                    lastModifieds = lastModifieds,
+                    dateTakens = dateTakens,
+                    android11Files = android11Files,
                 )
                 media.addAll(newMedia)
             }

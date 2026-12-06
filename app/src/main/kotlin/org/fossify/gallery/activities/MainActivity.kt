@@ -415,7 +415,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
     private fun RootBrowseContent() {
         val revision = layoutRevision
         val allMedia = rootDestination == RootDestination.ALL_MEDIA
-        val mediaCount = displayedMedia.count { it is Medium }
+        val mediaCount = remember(displayedMedia) { displayedMedia.count { it is Medium } }
 
         BackHandler(enabled = selectedMediaKeys.isNotEmpty() || selectedDirKeys.isNotEmpty() || directoryReordering) {
             if (directoryReordering) {
@@ -458,40 +458,44 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             }
         }
 
-        val mediaStyle = MediaGridStyle(
-            list = isListView,
-            horizontal = horizontal,
-            displayFilenames = config.displayFileNames,
-            showFileTypes = config.showThumbnailFileTypes,
-            showVideoDuration = config.showThumbnailVideoDuration,
-            markFavorites = config.markFavoriteItems,
-            cropThumbnails = config.cropThumbnails,
-            animateGifs = config.animateGifs,
-            scrollHorizontally = config.scrollHorizontally,
-            roundedCorners = config.fileRoundedCorners,
-            spacingPx = config.thumbnailSpacing,
-        )
-        val folderStyle = FolderGridStyle(
-            list = isListView,
-            horizontal = horizontal,
-            roundedCorners = config.folderStyle != org.fossify.gallery.helpers.FOLDER_STYLE_SQUARE,
-            showMediaCount = config.showFolderMediaCount,
-            limitFolderTitle = config.limitFolderTitle,
-            groupDirectSubfolders = config.groupDirectSubfolders,
-            cropThumbnails = config.cropThumbnails,
-            animateGifs = config.animateGifs,
-            scrollHorizontally = config.scrollHorizontally,
-            pinnedPaths = config.pinnedFolders,
-            lockedPaths = sourceDirs.filter { config.isFolderProtected(it.path) }.map { it.path }.toSet(),
-            spacingPx = 0,
-        )
+        val mediaStyle = remember(isListView, horizontal, revision) {
+            MediaGridStyle(
+                list = isListView,
+                horizontal = horizontal,
+                displayFilenames = config.displayFileNames,
+                showFileTypes = config.showThumbnailFileTypes,
+                showVideoDuration = config.showThumbnailVideoDuration,
+                markFavorites = config.markFavoriteItems,
+                cropThumbnails = config.cropThumbnails,
+                animateGifs = config.animateGifs,
+                scrollHorizontally = config.scrollHorizontally,
+                roundedCorners = config.fileRoundedCorners,
+                spacingPx = config.thumbnailSpacing,
+            )
+        }
+        val folderStyle = remember(isListView, horizontal, sourceDirs, revision) {
+            FolderGridStyle(
+                list = isListView,
+                horizontal = horizontal,
+                roundedCorners = config.folderStyle != org.fossify.gallery.helpers.FOLDER_STYLE_SQUARE,
+                showMediaCount = config.showFolderMediaCount,
+                limitFolderTitle = config.limitFolderTitle,
+                groupDirectSubfolders = config.groupDirectSubfolders,
+                cropThumbnails = config.cropThumbnails,
+                animateGifs = config.animateGifs,
+                scrollHorizontally = config.scrollHorizontally,
+                pinnedPaths = config.pinnedFolders,
+                lockedPaths = sourceDirs.filter { config.isFolderProtected(it.path) }.mapTo(HashSet()) { it.path },
+                spacingPx = 0,
+            )
+        }
 
         val mediaSelectionBar: (@Composable () -> Unit)? = if (selectedMediaKeys.isNotEmpty()) {
             {
                 BrowseSelectionToolbar(
                     selectionCount = selectedMediaKeys.size,
                     menuId = R.menu.cab_media,
-                    selectionKey = selectedMediaKeys to displayedMedia.hashCode(),
+                    selectionKey = selectedMediaKeys to revision,
                     prepareMenu = { menu -> mediaSelectionActions.prepareMenu(menu, selectedMediaItems()) },
                     onAction = { id -> mediaSelectionActions.actionItemPressed(id, selectedMediaItems()) },
                     onClear = { selectedMediaKeys = emptySet() },
@@ -509,7 +513,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                     BrowseSelectionToolbar(
                         selectionCount = selectedDirKeys.size,
                         menuId = R.menu.cab_directories,
-                        selectionKey = selectedDirKeys to sourceDirs.hashCode(),
+                        selectionKey = selectedDirKeys to revision,
                         prepareMenu = { menu -> directorySelectionActions.prepareMenu(menu, selectedDirectoryItems()) },
                         onAction = { id -> directorySelectionActions.actionItemPressed(id, selectedDirectoryItems()) },
                         onClear = { selectedDirKeys = emptySet() },
@@ -825,25 +829,38 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
 
     private fun loadRootAllMedia() {
         refreshState = true
-        getCachedMedia("", mIsGetVideoContentIntent && !mIsGetImageContentIntent, mIsGetImageContentIntent && !mIsGetVideoContentIntent) {
-            if (it.isNotEmpty()) {
-                rootMedia = it.clone() as ArrayList<ThumbnailItem>
-                applySearch(searchQuery)
+        getCachedMedia("", mIsGetVideoContentIntent && !mIsGetImageContentIntent, mIsGetImageContentIntent && !mIsGetVideoContentIntent) { cached ->
+            val cachedCopy = if (cached.isNotEmpty()) ArrayList(cached) else null
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (cachedCopy != null) {
+                    rootMedia = cachedCopy
+                    applySearch(searchQuery)
+                }
+                rootMediaFetcher?.stopFetching()
+                rootMediaFetcher = GetMediaAsynctask(
+                    context = applicationContext,
+                    mPath = "",
+                    isPickImage = mIsGetImageContentIntent && !mIsGetVideoContentIntent,
+                    isPickVideo = mIsGetVideoContentIntent && !mIsGetImageContentIntent,
+                    showAll = true,
+                ) { media ->
+                    val freshCopy = ArrayList(media)
+                    val previous = rootMedia
+                    ensureBackgroundThread {
+                        val unchanged = previous.size == freshCopy.size && previous == freshCopy
+                        runOnUiThread {
+                            if (isDestroyed || isFinishing) return@runOnUiThread
+                            refreshState = false
+                            if (!unchanged || displayedMedia.isEmpty()) {
+                                rootMedia = freshCopy
+                                applySearch(searchQuery)
+                            }
+                        }
+                    }
+                }
+                rootMediaFetcher!!.execute()
             }
-            rootMediaFetcher?.stopFetching()
-            rootMediaFetcher = GetMediaAsynctask(
-                context = applicationContext,
-                mPath = "",
-                isPickImage = mIsGetImageContentIntent && !mIsGetVideoContentIntent,
-                isPickVideo = mIsGetVideoContentIntent && !mIsGetImageContentIntent,
-                showAll = true,
-            ) { media ->
-                rootMedia = media.clone() as ArrayList<ThumbnailItem>
-                refreshState = false
-                applySearch(searchQuery)
-                layoutRevision++
-            }
-            rootMediaFetcher!!.execute()
         }
     }
 
@@ -853,13 +870,11 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             setupAdapter(mDirs, text)
             return
         }
-        ensureBackgroundThread {
-            val filtered = rootMedia.filter { it is Medium && it.name.contains(text, true) }
-            if (generation != searchGeneration) return@ensureBackgroundThread
-            val withSections = if (text.isEmpty()) rootMedia else filtered
+        if (text.isEmpty()) {
+            val allItems = rootMedia
             runOnUiThread {
                 if (generation != searchGeneration) return@runOnUiThread
-                if (withSections.isEmpty() && !refreshState) {
+                if (allItems.isEmpty() && !refreshState) {
                     emptyTitleState = getString(org.fossify.commons.R.string.no_items_found)
                     emptyBodyState = getString(R.string.no_media_with_filters)
                     emptyActionState = null
@@ -868,8 +883,28 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                     emptyTitleState = null
                     emptyBodyState = null
                 }
-                displayedMedia = if (text.isEmpty()) rootMedia else filtered
-                layoutRevision++
+                if (displayedMedia !== allItems) {
+                    displayedMedia = allItems
+                }
+            }
+            return
+        }
+        val source = rootMedia
+        ensureBackgroundThread {
+            val filtered = source.filter { it is Medium && it.name.contains(text, true) }
+            if (generation != searchGeneration) return@ensureBackgroundThread
+            runOnUiThread {
+                if (generation != searchGeneration) return@runOnUiThread
+                if (filtered.isEmpty() && !refreshState) {
+                    emptyTitleState = getString(org.fossify.commons.R.string.no_items_found)
+                    emptyBodyState = getString(R.string.no_media_with_filters)
+                    emptyActionState = null
+                    emptyActionCallback = null
+                } else {
+                    emptyTitleState = null
+                    emptyBodyState = null
+                }
+                displayedMedia = filtered
             }
         }
     }
@@ -1692,7 +1727,8 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                     sortValue = getDirectorySortingValue(curMedia, path, name, size, mediaCnt)
                 }
 
-                setupAdapter(dirs)
+                val dirsSnapshot = ArrayList(dirs)
+                runOnUiThread { setupAdapter(dirsSnapshot) }
 
                 // update directories and media files in the local db, delete invalid items. Intentionally creating a new thread
                 updateDBDirectory(directory)
@@ -1706,18 +1742,18 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                 }
 
                 if (!directory.isRecycleBin()) {
+                    val curMediaPaths = curMedia.mapTo(HashSet(curMedia.size)) { it.path }
                     getCachedMedia(directory.path, getVideosOnly, getImagesOnly) {
                         val mediaToDelete = ArrayList<Medium>()
                         it.forEach {
-                            if (!curMedia.contains(it)) {
-                                val medium = it as? Medium
-                                val path = medium?.path
-                                if (path != null) {
-                                    mediaToDelete.add(medium)
-                                }
+                            val medium = it as? Medium
+                            if (medium != null && !curMediaPaths.contains(medium.path)) {
+                                mediaToDelete.add(medium)
                             }
                         }
-                        mediaDB.deleteMedia(*mediaToDelete.toTypedArray())
+                        if (mediaToDelete.isNotEmpty()) {
+                            mediaDB.deleteMedia(*mediaToDelete.toTypedArray())
+                        }
                     }
                 }
             }
@@ -1728,7 +1764,8 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                     directoryDB.deleteDirPath(it.path)
                 }
                 dirs.removeAll(dirsToRemove)
-                setupAdapter(dirs)
+                val dirsSnapshot = ArrayList(dirs)
+                runOnUiThread { setupAdapter(dirsSnapshot) }
             }
         } catch (ignored: Exception) {
         }
@@ -1807,7 +1844,8 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                 noMediaFolders = noMediaFolders
             )
             dirs.add(newDir)
-            setupAdapter(dirs)
+            val dirsSnapshot = ArrayList(dirs)
+            runOnUiThread { setupAdapter(dirsSnapshot) }
 
             // make sure to create a new thread for these operations, dont just use the common bg thread
             Thread {
@@ -2003,7 +2041,8 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
 
         if (invalidDirs.isNotEmpty()) {
             dirs.removeAll(invalidDirs)
-            setupAdapter(dirs)
+            val dirsSnapshot = ArrayList(dirs)
+            runOnUiThread { setupAdapter(dirsSnapshot) }
             invalidDirs.forEach {
                 try {
                     directoryDB.deleteDirPath(it.path)

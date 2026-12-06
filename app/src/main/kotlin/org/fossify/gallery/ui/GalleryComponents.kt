@@ -117,6 +117,7 @@ fun GalleryImage(
     signature: String = path,
 ) {
     val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
@@ -128,15 +129,19 @@ fun GalleryImage(
                 this.contentDescription = contentDescription
             }
         },
+        onRelease = { view ->
+            Glide.with(appContext).clear(view)
+        },
         update = { view ->
             view.contentDescription = contentDescription
             if (path.isNotEmpty()) {
-                Glide.with(context)
+                Glide.with(appContext)
                     .load(File(path))
                     .transform(CenterCrop())
                     .signature(ObjectKey(signature))
                     .into(view)
             } else {
+                Glide.with(appContext).clear(view)
                 view.setImageDrawable(null)
             }
         },

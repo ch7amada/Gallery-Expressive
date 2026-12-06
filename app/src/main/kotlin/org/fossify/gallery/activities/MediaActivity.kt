@@ -263,7 +263,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     @Composable
     private fun MediaBrowseContent() {
         val revision = layoutRevision
-        val mediaCount = displayedMedia.count { it is Medium }
+        val mediaCount = remember(displayedMedia) { displayedMedia.count { it is Medium } }
         BackHandler(enabled = selectedMediaKeys.isNotEmpty()) {
             selectedMediaKeys = emptySet()
         }
@@ -282,25 +282,27 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 null
             }
         }
-        val style = MediaGridStyle(
-            list = isListView,
-            horizontal = horizontal,
-            displayFilenames = config.displayFileNames,
-            showFileTypes = config.showThumbnailFileTypes,
-            showVideoDuration = config.showThumbnailVideoDuration,
-            markFavorites = config.markFavoriteItems,
-            cropThumbnails = config.cropThumbnails,
-            animateGifs = config.animateGifs,
-            scrollHorizontally = config.scrollHorizontally,
-            roundedCorners = config.fileRoundedCorners,
-            spacingPx = config.thumbnailSpacing,
-        )
+        val style = remember(isListView, horizontal, revision) {
+            MediaGridStyle(
+                list = isListView,
+                horizontal = horizontal,
+                displayFilenames = config.displayFileNames,
+                showFileTypes = config.showThumbnailFileTypes,
+                showVideoDuration = config.showThumbnailVideoDuration,
+                markFavorites = config.markFavoriteItems,
+                cropThumbnails = config.cropThumbnails,
+                animateGifs = config.animateGifs,
+                scrollHorizontally = config.scrollHorizontally,
+                roundedCorners = config.fileRoundedCorners,
+                spacingPx = config.thumbnailSpacing,
+            )
+        }
         val selectionBar: (@Composable () -> Unit)? = if (selectedMediaKeys.isNotEmpty()) {
             {
                 BrowseSelectionToolbar(
                     selectionCount = selectedMediaKeys.size,
                     menuId = R.menu.cab_media,
-                    selectionKey = selectedMediaKeys to displayedMedia.hashCode(),
+                    selectionKey = selectedMediaKeys to revision,
                     prepareMenu = { menu -> mediaSelectionActions.prepareMenu(menu, selectedMediaItems()) },
                     onAction = { id -> mediaSelectionActions.actionItemPressed(id, selectedMediaItems()) },
                     onClear = { selectedMediaKeys = emptySet() },
@@ -575,9 +577,20 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
 
     private fun searchQueryChanged(text: String) {
         val generation = ++searchGeneration
+        if (text.isEmpty()) {
+            val allItems = ArrayList(mMedia)
+            runOnUiThread {
+                if (generation != searchGeneration) return@runOnUiThread
+                emptyTitleState = null
+                emptyBodyState = null
+                displayedMedia = allItems
+            }
+            return
+        }
+        val source = ArrayList(mMedia)
         ensureBackgroundThread {
             try {
-                val filtered = mMedia
+                val filtered = source
                     .filter { it is Medium && it.name.contains(text, true) } as ArrayList
                 filtered.sortBy { it is Medium && !it.name.startsWith(text, true) }
                 val grouped = MediaFetcher(applicationContext).groupMedia(
@@ -586,7 +599,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 if (generation != searchGeneration) return@ensureBackgroundThread
                 runOnUiThread {
                     if (generation != searchGeneration) return@runOnUiThread
-                    if (grouped.isEmpty() && text.isNotEmpty()) {
+                    if (grouped.isEmpty()) {
                         emptyTitleState = getString(org.fossify.commons.R.string.no_items_found)
                         emptyBodyState = null
                         emptyActionState = null
@@ -596,7 +609,6 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                         emptyBodyState = null
                     }
                     displayedMedia = grouped
-                    layoutRevision++
                 }
             } catch (ignored: Exception) {
             }
@@ -783,7 +795,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                     gotMedia(newMedia, false)
 
                     // remove cached files that are no longer valid for whatever reason
-                    val newPaths = newMedia.mapNotNull { it as? Medium }.map { it.path }
+                    val newPaths = newMedia.mapNotNull { (it as? Medium)?.path }.toHashSet()
                     oldMedia
                         .mapNotNull { it as? Medium }
                         .filter { !newPaths.contains(it.path) }
@@ -987,6 +999,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private fun gotMedia(media: ArrayList<ThumbnailItem>, isFromCache: Boolean) {
         mIsGettingMedia = false
         checkLastMediaChanged()
+        val unchanged = !isFromCache && mMedia.size == media.size && mMedia == media
         mMedia = media
 
         runOnUiThread {
@@ -1003,7 +1016,9 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 emptyActionState = null
                 emptyActionCallback = null
             }
-            setupAdapter()
+            if (!unchanged || displayedMedia.isEmpty()) {
+                setupAdapter()
+            }
         }
 
         mLatestMediaId = getLatestMediaId()
