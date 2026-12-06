@@ -1,4 +1,4 @@
-Changed:
-
-• Updated translations
-
+- Adds a persistent folder filter in the All Media tab so you can choose which folders appear.
+- Floats the bottom navigation bar over scrolling photos and folders while keeping the bottom row reachable.
+- Restores horizontal swipe navigation in the photo viewer.
+- Improves gallery grid scrolling performance on large libraries.
