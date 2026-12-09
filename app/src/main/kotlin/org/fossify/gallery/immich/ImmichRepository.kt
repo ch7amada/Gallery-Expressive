@@ -318,15 +318,19 @@ private fun mergeAssetsWithoutDuplicates(
     incoming: List<ImmichAsset>,
 ): List<ImmichAsset> {
     if (incoming.isEmpty()) return existing
+    val livePhotoVideoIds = HashSet<String>()
+    existing.forEach { asset -> asset.livePhotoVideoId?.let(livePhotoVideoIds::add) }
+    incoming.forEach { asset -> asset.livePhotoVideoId?.let(livePhotoVideoIds::add) }
+
     val seenIds = HashSet<String>(existing.size + incoming.size)
     val merged = ArrayList<ImmichAsset>(existing.size + incoming.size)
     existing.forEach { asset ->
-        if (seenIds.add(asset.id)) {
+        if (!(asset.isVideo && asset.id in livePhotoVideoIds) && seenIds.add(asset.id)) {
             merged.add(asset)
         }
     }
     incoming.forEach { asset ->
-        if (seenIds.add(asset.id)) {
+        if (!(asset.isVideo && asset.id in livePhotoVideoIds) && seenIds.add(asset.id)) {
             merged.add(asset)
         }
     }

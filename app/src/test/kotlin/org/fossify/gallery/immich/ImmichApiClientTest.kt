@@ -198,6 +198,118 @@ class ImmichApiClientTest {
         assertEquals("POST", recorded.method)
         assertEquals("/api/search/metadata", recorded.path)
         assertEquals("Bearer $TEST_TOKEN", recorded.getHeader("Authorization"))
+        val requestJson = JsonParser.parseString(recorded.body.readUtf8()).asJsonObject
+        assertEquals("timeline", requestJson.get("visibility").asString)
+    }
+
+    @Test
+    fun fetchAssetsPageFiltersHiddenAndLivePhotoCompanionVideos() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    {
+                      "assets": {
+                        "total": 6,
+                        "count": 6,
+                        "nextPage": null,
+                        "items": [
+                          {
+                            "id": "live-photo-img",
+                            "type": "IMAGE",
+                            "originalFileName": "IMG_0001.HEIC",
+                            "visibility": "timeline",
+                            "livePhotoVideoId": "live-photo-mov-linked"
+                          },
+                          {
+                            "id": "live-photo-mov-hidden",
+                            "type": "VIDEO",
+                            "originalFileName": "IMG_0001.MOV",
+                            "visibility": "hidden",
+                            "duration": "0:00:02.0"
+                          },
+                          {
+                            "id": "live-photo-mov-linked",
+                            "type": "VIDEO",
+                            "originalFileName": "IMG_0001_linked.MOV",
+                            "visibility": "timeline",
+                            "duration": "0:00:02.0"
+                          },
+                          {
+                            "id": "legacy-hidden-mov",
+                            "type": "VIDEO",
+                            "originalFileName": "IMG_0002.MOV",
+                            "isVisible": false,
+                            "duration": "0:00:03.0"
+                          },
+                          {
+                            "id": "trashed-vid",
+                            "type": "VIDEO",
+                            "originalFileName": "deleted.mp4",
+                            "isTrashed": true,
+                            "duration": "0:00:10.0"
+                          },
+                          {
+                            "id": "real-video",
+                            "type": "VIDEO",
+                            "originalFileName": "vacation.mp4",
+                            "visibility": "timeline",
+                            "duration": "0:00:18.0"
+                          }
+                        ]
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+        )
+
+        val result = apiClient.fetchAssetsPage(page = 1)
+        assertTrue(result.isSuccess)
+        val items = result.getOrThrow().items
+        assertEquals(listOf("live-photo-img", "real-video"), items.map { it.id })
+    }
+
+    @Test
+    fun fetchAssetsPageFallsBackToLegacyArchivedFilterOnHttp400() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(400)
+                .setBody("""{"message":"property visibility should not exist"}"""),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    {
+                      "assets": {
+                        "total": 1,
+                        "count": 1,
+                        "nextPage": null,
+                        "items": [
+                          {
+                            "id": "img-legacy",
+                            "type": "IMAGE",
+                            "originalFileName": "legacy.jpg",
+                            "isVisible": true
+                          }
+                        ]
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+        )
+
+        val result = apiClient.fetchAssetsPage(page = 1)
+        assertTrue(result.isSuccess)
+        assertEquals(listOf("img-legacy"), result.getOrThrow().items.map { it.id })
+
+        val firstRequest = JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject
+        assertEquals("timeline", firstRequest.get("visibility").asString)
+        val fallbackRequest = JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject
+        assertEquals(false, fallbackRequest.get("isArchived").asBoolean)
+        assertNull(fallbackRequest.get("visibility"))
     }
 
     @Test

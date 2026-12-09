@@ -19,6 +19,7 @@ private const val SCHEME_SEPARATOR = "://"
 private const val HTTP_SCHEME = "http"
 private const val HTTPS_SCHEME = "https"
 private const val API_PATH_SEGMENT = "api"
+internal const val IMMICH_VISIBILITY_TIMELINE = "timeline"
 
 data class ImmichAccount(
     val serverUrl: String,
@@ -80,6 +81,7 @@ data class ImmichAsset(
     val isFavorite: Boolean = false,
     val durationSeconds: Int = 0,
     val exifInfo: ImmichExifInfo? = null,
+    val livePhotoVideoId: String? = null,
 ) {
     val isVideo: Boolean
         get() = type == ImmichMediaType.VIDEO
@@ -255,7 +257,8 @@ internal data class ImmichSearchMetadataRequest(
     @SerializedName("page") val page: Int,
     @SerializedName("size") val size: Int,
     @SerializedName("order") val order: String = "desc",
-    @SerializedName("isArchived") val isArchived: Boolean = false,
+    @SerializedName("visibility") val visibility: String? = null,
+    @SerializedName("isArchived") val isArchived: Boolean? = null,
     @SerializedName("withExif") val withExif: Boolean = true,
     @SerializedName("originalFileName") val originalFileName: String? = null,
 )
@@ -321,9 +324,20 @@ internal data class ImmichAssetDto(
     @SerializedName("fileModifiedAt") val fileModifiedAt: String? = null,
     @SerializedName("localDateTime") val localDateTime: String? = null,
     @SerializedName("isFavorite") val isFavorite: Boolean? = null,
+    @SerializedName("isVisible") val isVisible: Boolean? = null,
+    @SerializedName("isArchived") val isArchived: Boolean? = null,
+    @SerializedName("isTrashed") val isTrashed: Boolean? = null,
+    @SerializedName("visibility") val visibility: String? = null,
+    @SerializedName("livePhotoVideoId") val livePhotoVideoId: String? = null,
     @SerializedName("duration") val duration: JsonElement? = null,
     @SerializedName("exifInfo") val exifInfo: ImmichExifInfoDto? = null,
 ) {
+    fun isTimelineVisible(): Boolean {
+        if (isTrashed == true || isArchived == true || isVisible == false) return false
+        val normalizedVisibility = visibility?.trim()?.lowercase()
+        return normalizedVisibility == null || normalizedVisibility == IMMICH_VISIBILITY_TIMELINE
+    }
+
     fun toDomain(): ImmichAsset {
         val mediaType = when (type?.uppercase()) {
             "IMAGE" -> ImmichMediaType.IMAGE
@@ -340,6 +354,7 @@ internal data class ImmichAssetDto(
             isFavorite = isFavorite == true,
             durationSeconds = parseDurationElement(duration),
             exifInfo = exifInfo?.toDomain(),
+            livePhotoVideoId = livePhotoVideoId?.takeIf { it.isNotBlank() },
         )
     }
 }

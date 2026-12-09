@@ -51,6 +51,9 @@ class ImmichApiClient(
     private val gson = Gson()
     private val jsonMediaType = JSON_MIME_TYPE.toMediaType()
 
+    @Volatile
+    private var useLegacyArchivedFilter: Boolean = false
+
     private val authInterceptor = Interceptor { chain ->
         val original = chain.request()
         if (original.header(HEADER_AUTHORIZATION) != null) {
@@ -163,28 +166,76 @@ class ImmichApiClient(
                 ),
             )
 
-        val requestPayload = ImmichSearchMetadataRequest(
+        val normalizedQuery = query?.trim()?.takeIf { it.isNotEmpty() }
+        val firstAttempt = executeSearchMetadata(
+            serverUrl = account.serverUrl,
             page = page,
-            size = pageSize,
-            order = ORDER_DESC,
-            isArchived = false,
-            withExif = true,
-            originalFileName = query?.trim()?.takeIf { it.isNotEmpty() },
+            pageSize = pageSize,
+            query = normalizedQuery,
+            legacyArchivedFilter = useLegacyArchivedFilter,
         )
+        val firstError = firstAttempt.exceptionOrNull() as? ImmichApiException
+        if (!useLegacyArchivedFilter && firstError?.httpCode == HTTP_BAD_REQUEST) {
+            useLegacyArchivedFilter = true
+            executeSearchMetadata(
+                serverUrl = account.serverUrl,
+                page = page,
+                pageSize = pageSize,
+                query = normalizedQuery,
+                legacyArchivedFilter = true,
+            )
+        } else {
+            firstAttempt
+        }
+    }
+
+    private fun executeSearchMetadata(
+        serverUrl: String,
+        page: Int,
+        pageSize: Int,
+        query: String?,
+        legacyArchivedFilter: Boolean,
+    ): Result<ImmichAssetPageResult> {
+        val requestPayload = if (legacyArchivedFilter) {
+            ImmichSearchMetadataRequest(
+                page = page,
+                size = pageSize,
+                order = ORDER_DESC,
+                isArchived = false,
+                withExif = true,
+                originalFileName = query,
+            )
+        } else {
+            ImmichSearchMetadataRequest(
+                page = page,
+                size = pageSize,
+                order = ORDER_DESC,
+                visibility = IMMICH_VISIBILITY_TIMELINE,
+                withExif = true,
+                originalFileName = query,
+            )
+        }
         val request = Request.Builder()
-            .url("${account.serverUrl}/api/search/metadata")
+            .url("$serverUrl/api/search/metadata")
             .header(HEADER_ACCEPT, JSON_MIME_TYPE)
             .post(gson.toJson(requestPayload).toRequestBody(jsonMediaType))
             .build()
 
-        executeRequest(authenticatedHttpClient, request) { code, body ->
+        return executeRequest(authenticatedHttpClient, request) { code, body ->
             if (code !in HTTP_SUCCESS_RANGE) {
                 throw buildHttpException(code = code, body = body)
             }
             val parsed = gson.fromJson(body, ImmichSearchMetadataResponse::class.java)
-            val assets = parsed?.assets?.items.orEmpty()
+            val visibleAssets = parsed?.assets?.items.orEmpty()
+                .filter { it.isTimelineVisible() }
                 .map { it.toDomain() }
                 .filter { it.id.isNotBlank() && it.type != ImmichMediaType.OTHER }
+            val livePhotoVideoIds = visibleAssets.mapNotNullTo(HashSet()) { it.livePhotoVideoId }
+            val assets = if (livePhotoVideoIds.isEmpty()) {
+                visibleAssets
+            } else {
+                visibleAssets.filterNot { it.isVideo && it.id in livePhotoVideoIds }
+            }
             ImmichAssetPageResult(
                 items = assets,
                 nextPage = parsed?.resolveNextPage(),
