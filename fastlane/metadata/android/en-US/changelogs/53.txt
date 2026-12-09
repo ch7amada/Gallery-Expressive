@@ -1,4 +1,2 @@
-Changed:
-
-• Updated translations
-
+- Sign in to your self-hosted Immich server from Settings to browse and search photos and videos in the Immich tab.
+- View photos and play videos full screen, see media details, share files, and save originals to your device.

@@ -15,6 +15,7 @@ To build a debug APK with JDK 21 and Android SDK Platform 37 installed, run `./g
 ## Features
 
 - **Browse** photos and videos by folder or in one grid. Search, sort, filter, and mark favorites.
+- **Immich integration** lets you browse and search photos and videos from your self-hosted Immich server, play videos, and save originals to your device. Sign in under **Settings → Immich server** to show the **Immich** tab.
 - **Edit** photos with cropping, rotation, resizing, drawing, and filters.
 - **Protect** hidden items or the app with a PIN, pattern, or fingerprint.
 - **Recover** deleted photos and videos from the recycle bin.
