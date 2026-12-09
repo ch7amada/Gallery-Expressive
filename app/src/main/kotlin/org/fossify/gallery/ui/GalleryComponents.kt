@@ -7,6 +7,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,14 +40,19 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExpandedFullScreenContainedSearchBar
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -55,6 +61,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationItemIconPosition
 import androidx.compose.material3.SearchBar
@@ -65,8 +72,11 @@ import androidx.compose.material3.ShortNavigationBarArrangement
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberContainedSearchBarState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -300,25 +310,26 @@ fun GalleryBottomNavigation(
     ) {
         Row(
             modifier = Modifier
-                .widthIn(max = 270.dp)
+                .widthIn(max = 316.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Surface(
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .widthIn(max = 210.dp)
-                    .height(52.dp),
+                    .widthIn(max = 250.dp)
+                    .height(56.dp),
                 shape = CircleShape,
-                color = colors.surfaceContainerHighest,
-                tonalElevation = 3.dp,
+                color = colors.surfaceContainerHigh,
+                border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.28f)),
+                tonalElevation = 4.dp,
                 shadowElevation = 6.dp,
             ) {
                 ShortNavigationBar(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(56.dp)
                         // Clock MainNavigation pattern: do not propagate a full-width minimum
                         // into the items, or only the first destination fits.
                         .wrapContentWidth(),
@@ -327,65 +338,68 @@ fun GalleryBottomNavigation(
                     windowInsets = WindowInsets(0),
                     arrangement = ShortNavigationBarArrangement.EqualWeight,
                 ) {
+                    val navItemColors = ShortNavigationBarItemDefaults.colors(
+                        selectedIconColor = colors.onPrimary,
+                        selectedTextColorTopIconPosition = colors.onSurface,
+                        selectedTextColorStartIconPosition = colors.onPrimary,
+                        selectedIndicatorColor = colors.primary,
+                        unselectedIconColor = colors.onSurfaceVariant,
+                        unselectedTextColor = colors.onSurfaceVariant,
+                    )
                     ShortNavigationBarItem(
                         selected = foldersSelected,
                         onClick = onFolders,
                         icon = {
-                            if (foldersSelected) {
-                                Icon(Icons.Rounded.Folder, contentDescription = null)
-                            }
+                            Icon(
+                                imageVector = if (foldersSelected) Icons.Rounded.Folder else Icons.Outlined.Folder,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
                         },
                         label = {
                             Text(
                                 stringResource(org.fossify.gallery.R.string.browse_folders),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp),
+                                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
                             )
                         },
                         iconPosition = NavigationItemIconPosition.Start,
-                        colors = ShortNavigationBarItemDefaults.colors(
-                            selectedIconColor = colors.onPrimary,
-                            selectedTextColorTopIconPosition = colors.onSurface,
-                            selectedTextColorStartIconPosition = colors.onPrimary,
-                            selectedIndicatorColor = colors.primary,
-                            unselectedIconColor = colors.onSurfaceVariant,
-                            unselectedTextColor = colors.onSurfaceVariant,
-                        ),
+                        colors = navItemColors,
                     )
                     ShortNavigationBarItem(
                         selected = !foldersSelected,
                         onClick = onAllMedia,
                         icon = {
-                            if (!foldersSelected) {
-                                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null)
-                            }
+                            Icon(
+                                imageVector = if (!foldersSelected) {
+                                    Icons.Rounded.PhotoLibrary
+                                } else {
+                                    Icons.Outlined.PhotoLibrary
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
                         },
                         label = {
                             Text(
                                 stringResource(org.fossify.gallery.R.string.browse_all_files),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp),
+                                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
                             )
                         },
                         iconPosition = NavigationItemIconPosition.Start,
-                        colors = ShortNavigationBarItemDefaults.colors(
-                            selectedIconColor = colors.onPrimary,
-                            selectedTextColorTopIconPosition = colors.onSurface,
-                            selectedTextColorStartIconPosition = colors.onPrimary,
-                            selectedIndicatorColor = colors.primary,
-                            unselectedIconColor = colors.onSurfaceVariant,
-                            unselectedTextColor = colors.onSurfaceVariant,
-                        ),
+                        colors = navItemColors,
                     )
                 }
             }
             Surface(
-                modifier = Modifier.size(52.dp),
+                modifier = Modifier.size(56.dp),
                 shape = CircleShape,
-                color = colors.surfaceContainerHighest,
-                tonalElevation = 3.dp,
+                color = colors.primaryContainer,
+                border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.22f)),
+                tonalElevation = 4.dp,
                 shadowElevation = 6.dp,
             ) {
                 FilledIconButton(
@@ -394,7 +408,7 @@ fun GalleryBottomNavigation(
                     shape = CircleShape,
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = Color.Transparent,
-                        contentColor = colors.onSurface,
+                        contentColor = colors.onPrimaryContainer,
                     ),
                 ) {
                     Icon(
@@ -499,6 +513,7 @@ fun SectionHeading(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GalleryEmptyState(
     title: String,
@@ -507,51 +522,93 @@ fun GalleryEmptyState(
     onAction: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalGalleryPalette.current
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 28.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.Start,
+            .padding(horizontal = 28.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier
-                .size(76.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(
-                    Brush.linearGradient(listOf(palette.heroStart, palette.heroEnd))
-                ),
-            contentAlignment = Alignment.Center,
+        Surface(
+            modifier = Modifier.size(88.dp),
+            shape = MaterialShapes.Cookie9Sided.toShape(),
+            color = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer,
         ) {
-            Icon(
-                Icons.Rounded.PhotoLibrary,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(34.dp),
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Rounded.PhotoLibrary,
+                    contentDescription = null,
+                    modifier = Modifier.size(38.dp),
+                )
+            }
         }
-        Spacer(Modifier.height(20.dp))
-        Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(22.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            color = colors.onSurface,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
         if (!body.isNullOrBlank()) {
             Spacer(Modifier.height(8.dp))
-            Text(body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(18.dp))
-            Surface(
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.clickable(onClick = onAction),
+            Spacer(Modifier.height(22.dp))
+            Button(
+                onClick = onAction,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
             ) {
                 Text(
                     text = actionLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
                 )
             }
         }
     }
+}
+
+/** Expressive Material 3 connected segmented list corner geometry. */
+fun connectedSegmentedShape(index: Int, count: Int): RoundedCornerShape {
+    val outer = 22.dp
+    val inner = 5.dp
+    val top = if (index == 0) outer else inner
+    val bottom = if (index == count - 1) outer else inner
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+/** Material 3 Expressive switch with a crisp check indicator inside the active thumb. */
+@Composable
+fun ExpressiveSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        thumbContent = if (checked) {
+            {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                )
+            }
+        } else {
+            null
+        },
+    )
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)

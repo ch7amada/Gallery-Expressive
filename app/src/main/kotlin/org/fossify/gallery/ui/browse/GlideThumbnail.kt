@@ -64,13 +64,38 @@ import kotlin.math.roundToInt
 private val MainHandler by lazy { Handler(Looper.getMainLooper()) }
 private const val MIN_THUMBNAIL_PX = 64
 
+private class RetainedThumbnailHandle {
+    var target: CustomTarget<*>? = null
+    var animatable: Animatable? = null
+    var animatedDrawable: Drawable? = null
+
+    fun stopAnimation() {
+        animatable?.stop()
+        animatedDrawable?.let { animated ->
+            animated.callback = null
+            MainHandler.removeCallbacksAndMessages(animated)
+        }
+        animatable = null
+        animatedDrawable = null
+    }
+
+    fun releaseTarget(requestManager: RequestManager) {
+        val toClear = target ?: return
+        target = null
+        // Defer clearing delivered bitmaps until the cleared frame has synced to RenderThread.
+        MainHandler.post { requestManager.clear(toClear) }
+    }
+}
+
 /**
  * Pure Compose thumbnail renderer backed by Glide.
  *
  * Avoids hosting an AndroidView/MySquareImageView per grid cell, starts decoding
  * immediately with an explicit target pixel size, cancels in-flight Glide requests
- * synchronously as soon as a cell scrolls out of view, and lets Compose handle
- * rounded-corner clipping on the GPU instead of allocating a second bitmap on the CPU.
+ * synchronously as soon as a cell scrolls out of view, retains the previous bitmap
+ * across cell-size changes (such as pinch-to-resize) until the resized bitmap is ready,
+ * and lets Compose handle rounded-corner clipping on the GPU instead of allocating a
+ * second bitmap on the CPU.
  */
 @Composable
 internal fun GlideThumbnail(
@@ -93,41 +118,46 @@ internal fun GlideThumbnail(
     var drawable by remember { mutableStateOf<Drawable?>(null) }
     var loadFailed by remember { mutableStateOf(false) }
     var animationTick by remember { mutableIntStateOf(0) }
+    val retained = remember { RetainedThumbnailHandle() }
+
+    // Clear the displayed bitmap and release its Glide target when the media identity changes
+    // or the cell leaves composition. Size-only changes keep the previous bitmap visible until
+    // the resized decode completes so pinch-to-resize never flashes blank cells.
+    DisposableEffect(path, type, signatureKey, cropThumbnails, animateGifs) {
+        onDispose {
+            retained.stopAnimation()
+            drawable = null
+            loadFailed = false
+            retained.releaseTarget(requestManager)
+        }
+    }
 
     DisposableEffect(path, type, signatureKey, cropThumbnails, animateGifs, widthPx, heightPx) {
         if (path.isEmpty()) {
+            retained.stopAnimation()
             drawable = null
             loadFailed = false
+            retained.releaseTarget(requestManager)
             return@DisposableEffect onDispose {}
         }
 
         var active = true
         var deliveredResource = false
-        var activeAnimatable: Animatable? = null
-        var activeAnimatedDrawable: Drawable? = null
         var picassoTarget: com.squareup.picasso.Target? = null
         val objectKey = ObjectKey(signatureKey)
 
-        fun stopActiveAnimation() {
-            activeAnimatable?.stop()
-            activeAnimatedDrawable?.let { animated ->
-                animated.callback = null
-                MainHandler.removeCallbacksAndMessages(animated)
-            }
-            activeAnimatable = null
-            activeAnimatedDrawable = null
-        }
-
-        fun attachDrawable(resource: Drawable) {
-            stopActiveAnimation()
+        fun commitDrawable(resource: Drawable, newTarget: CustomTarget<*>?) {
+            retained.stopAnimation()
             if (resource is Animatable) {
                 val callback = object : Drawable.Callback {
                     override fun invalidateDrawable(who: Drawable) {
-                        if (active) animationTick++
+                        if (active || retained.animatedDrawable === who) animationTick++
                     }
 
                     override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) {
-                        if (active) MainHandler.postAtTime(what, who, `when`)
+                        if (active || retained.animatedDrawable === who) {
+                            MainHandler.postAtTime(what, who, `when`)
+                        }
                     }
 
                     override fun unscheduleDrawable(who: Drawable, what: Runnable) {
@@ -136,10 +166,15 @@ internal fun GlideThumbnail(
                 }
                 resource.callback = callback
                 resource.start()
-                activeAnimatable = resource
-                activeAnimatedDrawable = resource
+                retained.animatable = resource
+                retained.animatedDrawable = resource
             }
+            val previousTarget = retained.target
+            retained.target = newTarget
             drawable = resource
+            if (previousTarget != null && previousTarget !== newTarget) {
+                MainHandler.post { requestManager.clear(previousTarget) }
+            }
         }
 
         loadFailed = false
@@ -154,17 +189,21 @@ internal fun GlideThumbnail(
                     val rasterized = rasterizePictureDrawable(appContext, resource, widthPx, heightPx)
                     deliveredResource = true
                     loadFailed = false
-                    drawable = rasterized ?: resource
+                    commitDrawable(rasterized ?: resource, this)
                 }
 
                 override fun onLoadCleared(placeholder: Drawable?) {
-                    if (!active) return
-                    stopActiveAnimation()
-                    drawable = null
+                    if (retained.target === this) {
+                        retained.stopAnimation()
+                        retained.target = null
+                        drawable = null
+                    }
                 }
 
                 override fun onLoadFailed(errorDrawable: Drawable?) {
                     if (!active) return
+                    retained.stopAnimation()
+                    retained.releaseTarget(requestManager)
                     drawable = null
                     loadFailed = true
                 }
@@ -190,13 +229,15 @@ internal fun GlideThumbnail(
                     if (!active) return
                     deliveredResource = true
                     loadFailed = false
-                    attachDrawable(resource)
+                    commitDrawable(resource, this)
                 }
 
                 override fun onLoadCleared(placeholder: Drawable?) {
-                    if (!active) return
-                    stopActiveAnimation()
-                    drawable = null
+                    if (retained.target === this) {
+                        retained.stopAnimation()
+                        retained.target = null
+                        drawable = null
+                    }
                 }
 
                 override fun onLoadFailed(errorDrawable: Drawable?) {
@@ -208,11 +249,13 @@ internal fun GlideThumbnail(
                                 if (active) {
                                     deliveredResource = false
                                     loadFailed = false
-                                    drawable = bmpDrawable
+                                    commitDrawable(bmpDrawable, newTarget = null)
                                 }
                             },
                             onFailure = {
                                 if (active) {
+                                    retained.stopAnimation()
+                                    retained.releaseTarget(requestManager)
                                     drawable = null
                                     loadFailed = true
                                 }
@@ -228,6 +271,8 @@ internal fun GlideThumbnail(
                             target = fallback,
                         )
                     } else {
+                        retained.stopAnimation()
+                        retained.releaseTarget(requestManager)
                         drawable = null
                         loadFailed = true
                     }
@@ -249,14 +294,10 @@ internal fun GlideThumbnail(
 
         onDispose {
             active = false
-            stopActiveAnimation()
-            drawable = null
             picassoTarget?.let { Picasso.get().cancelRequest(it) }
-            if (deliveredResource) {
-                // Defer clearing delivered bitmaps until the cleared frame has synced to RenderThread.
-                MainHandler.post { requestManager.clear(glideTarget) }
-            } else {
-                // Cancel in-flight offscreen decodes synchronously so they do not starve visible cells.
+            if (!deliveredResource && retained.target !== glideTarget) {
+                // Cancel in-flight offscreen or superseded decodes synchronously so they do not
+                // starve visible cells. Delivered targets stay retained until replaced or disposed.
                 requestManager.clear(glideTarget)
             }
         }

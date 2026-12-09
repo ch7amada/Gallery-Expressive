@@ -1,6 +1,17 @@
 package org.fossify.gallery.ui.browse
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +56,7 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,22 +70,30 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -108,24 +128,14 @@ private const val CONTENT_TYPE_MEDIUM = "medium"
 private const val CONTENT_TYPE_FOLDER = "folder"
 private const val MIN_CELL_THUMB_PX = 96
 
-private val HorizontalGridPadding = 20.dp
+private val HorizontalGridPadding = 16.dp
+private val DefaultFolderGridSpacing = 12.dp
 private val ListThumbnailSize = 72.dp
-private val CarouselItemWidth = 184.dp
-private val CarouselItemHeight = 104.dp
-private val CarouselShape = RoundedCornerShape(
-    topStart = 24.dp,
-    topEnd = 14.dp,
-    bottomEnd = 24.dp,
-    bottomStart = 14.dp,
-)
-private val MediaRoundedShape = RoundedCornerShape(20.dp)
-private val MediaSquareShape = RoundedCornerShape(6.dp)
-private val MediaListShape = RoundedCornerShape(16.dp)
-private val FolderRoundedCardShape = RoundedCornerShape(22.dp)
-private val FolderSquareCardShape = RoundedCornerShape(8.dp)
-private val FolderRoundedThumbShape = RoundedCornerShape(18.dp)
-private val FolderSquareThumbShape = RoundedCornerShape(5.dp)
-private val FolderListThumbShape = RoundedCornerShape(12.dp)
+private val CarouselItemWidth = 212.dp
+private val CarouselItemHeight = 148.dp
+private val CarouselShape = RoundedCornerShape(28.dp)
+private val MediaListShape = RoundedCornerShape(18.dp)
+private val FolderListThumbShape = RoundedCornerShape(14.dp)
 private val FileTypeBadgeShape = RoundedCornerShape(8.dp)
 
 /** First visible item and its pixel offset, used for exact per-tab scroll restoration. */
@@ -137,6 +147,14 @@ data class GridScroll(val index: Int, val offset: Int)
 data class RecentPhotoPreview(
     val photos: List<Medium>,
     val cameraOnly: Boolean,
+)
+
+@Immutable
+private data class GridCellLayoutMetrics(
+    val cellSizePx: Int,
+    val cellWidthDp: Dp,
+    val reducedMotion: Boolean,
+    val placementSpec: FiniteAnimationSpec<IntOffset>?,
 )
 
 @Immutable
@@ -288,6 +306,7 @@ private fun insertRecentCandidate(buffer: ArrayList<Medium>, candidate: Medium, 
 }
 
 /** Compact first-class grid item: a real Material 3 Expressive multi-browse preview. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RecentPhotosCarousel(
     preview: RecentPhotoPreview,
@@ -307,15 +326,17 @@ fun RecentPhotosCarousel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 2.dp, bottom = 4.dp),
+            .padding(top = 4.dp, bottom = 10.dp),
     ) {
         Text(
             text = stringResource(
                 if (preview.cameraOnly) R.string.recent_camera_photos else R.string.recent_photos
             ),
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleMediumEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+            modifier = Modifier
+                .padding(start = 4.dp, bottom = 10.dp)
+                .semantics { heading() },
         )
         HorizontalMultiBrowseCarousel(
             state = state,
@@ -323,7 +344,7 @@ fun RecentPhotosCarousel(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(CarouselItemHeight),
-            itemSpacing = 8.dp,
+            itemSpacing = 10.dp,
             contentPadding = PaddingValues(horizontal = 2.dp),
         ) { index ->
             val medium = preview.photos[index]
@@ -358,9 +379,9 @@ fun RecentPhotosCarousel(
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.32f))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
                     )
-                    SelectionBadge(Modifier.align(Alignment.TopEnd).padding(8.dp))
+                    SelectionBadge(Modifier.align(Alignment.TopEnd).padding(10.dp))
                 }
             }
         }
@@ -454,6 +475,7 @@ private fun computeGridCellSizePx(
     return (contentSpan / cols).coerceAtLeast(MIN_CELL_THUMB_PX)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MediaBrowseGrid(
     items: List<ThumbnailItem>,
@@ -473,6 +495,7 @@ fun MediaBrowseGrid(
     selectionBarBottomPadding: Dp = 0.dp,
     recentStrip: (@Composable () -> Unit)? = null,
     selectionBar: (@Composable () -> Unit)? = null,
+    onColumnCountChange: ((Int) -> Unit)? = null,
 ) {
     val spacing = SpacingDp(style.spacingPx)
     val contentPadding = PaddingValues(
@@ -485,12 +508,19 @@ fun MediaBrowseGrid(
     val otgState = rememberOtgResolutionState()
     val labels = rememberMediaCellLabels()
     val density = LocalDensity.current
+    val reducedMotion = rememberReducedMotion()
+    val placementSpec: FiniteAnimationSpec<IntOffset>? = if (reducedMotion) {
+        null
+    } else {
+        MaterialTheme.motionScheme.defaultSpatialSpec()
+    }
     val listThumbSizePx = remember(density) { with(density) { ListThumbnailSize.roundToPx() } }
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val availableSpan = if (style.horizontal) constraints.maxHeight else constraints.maxWidth
-        val cellSizePx = remember(availableSpan, columnCount, style.spacingPx, density) {
-            val edgePaddingPx = with(density) { (HorizontalGridPadding * 2).roundToPx() }
+        val availableSpanDp = if (style.horizontal) maxHeight else maxWidth
+        val edgePaddingPx = remember(density) { with(density) { (HorizontalGridPadding * 2).roundToPx() } }
+        val cellSizePx = remember(availableSpan, columnCount, style.spacingPx, edgePaddingPx) {
             computeGridCellSizePx(
                 availableSpanPx = availableSpan,
                 columnCount = columnCount,
@@ -498,12 +528,78 @@ fun MediaBrowseGrid(
                 spacingPx = style.spacingPx,
             )
         }
+        val cellWidthDp = remember(cellSizePx, density) { with(density) { cellSizePx.toDp() } }
+        val maxColumns = remember(availableSpanDp, spacing, columnCount) {
+            computeMaxGridColumns(
+                availableSpanDp = availableSpanDp.value,
+                horizontalPaddingDp = HorizontalGridPadding.value,
+                spacingDp = spacing.value,
+                currentColumnCount = columnCount,
+                minCellDp = MIN_MEDIA_CELL_DP,
+                minAdaptiveColumns = MIN_ADAPTIVE_MEDIA_COLUMNS,
+            )
+        }
+
+        val gridState = rememberLazyGridState(
+            initialFirstVisibleItemIndex = initialScroll?.index ?: 0,
+            initialFirstVisibleItemScrollOffset = initialScroll?.offset ?: 0,
+        )
+        var pendingAnchorScroll by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+        val pinchEnabled = !style.list && onColumnCountChange != null && maxColumns > MIN_GRID_COLUMNS
+        val pinchState = rememberGridPinchResizeState(
+            columnCount = columnCount,
+            minColumns = MIN_GRID_COLUMNS,
+            maxColumns = maxColumns,
+            onBeforeColumnStep = { nextColumns, centroidPx ->
+                val nextCellPx = computeGridCellSizePx(
+                    availableSpanPx = availableSpan,
+                    columnCount = nextColumns,
+                    edgePaddingPx = edgePaddingPx,
+                    spacingPx = style.spacingPx,
+                )
+                val targetIndex = computeAnchorScrollTarget(
+                    gridState = gridState,
+                    pivotPx = centroidPx,
+                    horizontal = style.horizontal,
+                    newColumnCount = nextColumns,
+                    newCellStridePx = nextCellPx + style.spacingPx,
+                )
+                if (targetIndex != null) {
+                    pendingAnchorScroll = nextColumns to targetIndex
+                }
+            },
+            onColumnCountChange = onColumnCountChange,
+        )
+
+        LaunchedEffect(columnCount, pendingAnchorScroll) {
+            val pending = pendingAnchorScroll
+            if (pending != null && pending.first == columnCount) {
+                pendingAnchorScroll = null
+                gridState.scrollToItem(pending.second, 0)
+            }
+        }
+
+        var settledCellSizePx by remember { mutableIntStateOf(cellSizePx) }
+        LaunchedEffect(cellSizePx, pinchState.isPinching) {
+            if (!pinchState.isPinching) {
+                settledCellSizePx = cellSizePx
+            }
+        }
+        val decodeCellSizePx = if (pinchState.isPinching) settledCellSizePx else cellSizePx
+        val cellMetrics = GridCellLayoutMetrics(
+            cellSizePx = decodeCellSizePx,
+            cellWidthDp = cellWidthDp,
+            reducedMotion = reducedMotion,
+            placementSpec = placementSpec,
+        )
 
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
-            enabled = pullToRefresh && !style.horizontal,
-            modifier = Modifier.fillMaxSize(),
+            enabled = pullToRefresh && !style.horizontal && !pinchState.isPinching,
+            modifier = Modifier
+                .fillMaxSize()
+                .pinchToResizeGrid(enabled = pinchEnabled, state = pinchState),
         ) {
             when {
                 style.list -> {
@@ -547,15 +643,13 @@ fun MediaBrowseGrid(
                 }
 
                 style.horizontal -> {
-                    val gridState = rememberLazyGridState(
-                        initialFirstVisibleItemIndex = initialScroll?.index ?: 0,
-                        initialFirstVisibleItemScrollOffset = initialScroll?.offset ?: 0,
-                    )
                     PersistGridScroll(gridState, onScrollChanged)
                     LazyHorizontalGrid(
                         rows = GridCells.Fixed(columnCount),
                         state = gridState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .gridPinchVisualScale(pinchState),
                         contentPadding = contentPadding,
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                         verticalArrangement = Arrangement.spacedBy(spacing),
@@ -566,7 +660,7 @@ fun MediaBrowseGrid(
                             selectedKeys = selectedKeys,
                             otgState = otgState,
                             labels = labels,
-                            cellSizePx = cellSizePx,
+                            metrics = cellMetrics,
                             onItemClick = onItemClick,
                             onItemLongClick = onItemLongClick,
                         )
@@ -574,15 +668,13 @@ fun MediaBrowseGrid(
                 }
 
                 else -> {
-                    val gridState = rememberLazyGridState(
-                        initialFirstVisibleItemIndex = initialScroll?.index ?: 0,
-                        initialFirstVisibleItemScrollOffset = initialScroll?.offset ?: 0,
-                    )
                     PersistGridScroll(gridState, onScrollChanged)
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columnCount),
                         state = gridState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .gridPinchVisualScale(pinchState),
                         contentPadding = contentPadding,
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                         verticalArrangement = Arrangement.spacedBy(spacing),
@@ -600,7 +692,7 @@ fun MediaBrowseGrid(
                             selectedKeys = selectedKeys,
                             otgState = otgState,
                             labels = labels,
-                            cellSizePx = cellSizePx,
+                            metrics = cellMetrics,
                             onItemClick = onItemClick,
                             onItemLongClick = onItemLongClick,
                         )
@@ -609,15 +701,33 @@ fun MediaBrowseGrid(
             }
         }
 
-        if (selectionBar != null) {
-            Box(
+        if (pinchEnabled) {
+            GridDensityIndicatorPill(
+                visible = pinchState.showIndicator,
+                columnCount = pinchState.displayedColumnCount,
+                stepDirection = pinchState.lastStepDirection,
+                minColumns = MIN_GRID_COLUMNS,
+                maxColumns = maxColumns,
+                reducedMotion = reducedMotion,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(bottom = selectionBarBottomPadding + 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                selectionBar()
+                    .align(Alignment.TopCenter)
+                    .padding(top = topPadding + 8.dp),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = selectionBar != null,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(bottom = selectionBarBottomPadding + 8.dp),
+            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
+            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
+        ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                selectionBar?.invoke()
             }
         }
     }
@@ -634,7 +744,7 @@ private fun LazyGridScope.mediaGridItems(
     selectedKeys: Set<Int>,
     otgState: OtgResolutionState,
     labels: MediaCellLabels,
-    cellSizePx: Int,
+    metrics: GridCellLayoutMetrics,
     onItemClick: (Medium) -> Unit,
     onItemLongClick: (Medium) -> Unit,
 ) {
@@ -648,35 +758,46 @@ private fun LazyGridScope.mediaGridItems(
             if (item is ThumbnailSection) CONTENT_TYPE_SECTION else CONTENT_TYPE_MEDIUM
         },
     ) { _, item ->
+        val itemModifier = Modifier.animateItem(
+            fadeInSpec = null,
+            fadeOutSpec = null,
+            placementSpec = metrics.placementSpec,
+        )
         when (item) {
-            is ThumbnailSection -> MediaSectionHeader(item.title)
+            is ThumbnailSection -> MediaSectionHeader(item.title, modifier = itemModifier)
             is Medium -> MediaGridCell(
                 medium = item,
                 style = style,
                 selected = selectedKeys.contains(item.path.hashCode()),
                 otgState = otgState,
                 labels = labels,
-                cellSizePx = cellSizePx,
+                cellSizePx = metrics.cellSizePx,
+                cellWidthDp = metrics.cellWidthDp,
+                reducedMotion = metrics.reducedMotion,
                 onItemClick = onItemClick,
                 onItemLongClick = onItemLongClick,
+                modifier = itemModifier,
             )
             else -> Unit
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MediaSectionHeader(title: String) {
+private fun MediaSectionHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleMedium,
+        style = MaterialTheme.typography.titleMediumEmphasized,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, top = 14.dp, bottom = 6.dp),
+            .padding(start = 4.dp, top = 18.dp, bottom = 8.dp)
+            .semantics { heading() },
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MediaGridCell(
     medium: Medium,
@@ -685,18 +806,47 @@ private fun MediaGridCell(
     otgState: OtgResolutionState,
     labels: MediaCellLabels,
     cellSizePx: Int,
+    cellWidthDp: Dp,
+    reducedMotion: Boolean,
     onItemClick: (Medium) -> Unit,
     onItemLongClick: (Medium) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val shape = if (style.roundedCorners) MediaRoundedShape else MediaSquareShape
+    val isDenseCell = cellWidthDp < 68.dp
+    val baseCorner = when {
+        !style.roundedCorners -> 4.dp
+        cellWidthDp >= 140.dp -> 22.dp
+        cellWidthDp >= 80.dp -> 18.dp
+        cellWidthDp >= 56.dp -> 12.dp
+        else -> 8.dp
+    }
+    val cornerSpec = if (reducedMotion) snap<Dp>() else MaterialTheme.motionScheme.fastSpatialSpec()
+    val outerCorner by animateDpAsState(
+        targetValue = baseCorner,
+        animationSpec = cornerSpec,
+        label = "media-outer-corner",
+    )
+    val selectionInset by animateDpAsState(
+        targetValue = if (selected) (if (isDenseCell) 4.dp else 7.dp) else 0.dp,
+        animationSpec = cornerSpec,
+        label = "media-selection-inset",
+    )
+    val thumbCorner by animateDpAsState(
+        targetValue = if (selected) (if (isDenseCell) 8.dp else 14.dp) else baseCorner,
+        animationSpec = cornerSpec,
+        label = "media-selection-corner",
+    )
     val sizeModifier = if (style.horizontal) {
-        Modifier.fillMaxHeight().aspectRatio(1f)
+        modifier.fillMaxHeight().aspectRatio(1f)
     } else {
-        Modifier.fillMaxWidth().aspectRatio(1f)
+        modifier.fillMaxWidth().aspectRatio(1f)
     }
     Box(
         modifier = sizeModifier
-            .clip(shape)
+            .clip(RoundedCornerShape(outerCorner))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+            )
             .combinedClickable(
                 onClick = { onItemClick(medium) },
                 onLongClick = { onItemLongClick(medium) },
@@ -711,36 +861,54 @@ private fun MediaGridCell(
                 )
             },
     ) {
-        MediumThumbnail(
-            medium = medium,
-            style = style,
-            otgState = otgState,
-            targetWidthPx = cellSizePx,
-            modifier = Modifier.fillMaxSize(),
-        )
-        if (selected) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.32f))
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(selectionInset)
+                .clip(RoundedCornerShape(thumbCorner)),
+        ) {
+            MediumThumbnail(
+                medium = medium,
+                style = style,
+                otgState = otgState,
+                targetWidthPx = cellSizePx,
+                modifier = Modifier.fillMaxSize(),
             )
-            SelectionBadge(Modifier.align(Alignment.TopEnd).padding(8.dp))
-        }
-        if (medium.isFavorite && style.markFavorites) {
-            Badge(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-                contentDescription = labels.favoriteLabel,
-            ) {
-                Icon(
-                    Icons.Rounded.Star,
-                    contentDescription = null,
-                    tint = Color(0xFFFFD54F),
-                    modifier = Modifier.size(14.dp),
+            if (selected) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                 )
             }
+            if (medium.isFavorite && style.markFavorites) {
+                Badge(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(if (isDenseCell) 3.dp else 6.dp),
+                    contentDescription = labels.favoriteLabel,
+                ) {
+                    Icon(
+                        Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = Color(0xFFFFD54F),
+                        modifier = Modifier.size(if (isDenseCell) 11.dp else 14.dp),
+                    )
+                }
+            }
+            MediaTopBadges(medium, style, labels, dense = isDenseCell)
+            if (!isDenseCell) {
+                MediaBottomLabels(medium, style)
+            }
         }
-        MediaTopBadges(medium, style, labels)
-        MediaBottomLabels(medium, style)
+        AnimatedVisibility(
+            visible = selected,
+            modifier = Modifier.align(Alignment.TopEnd).padding(if (isDenseCell) 3.dp else 6.dp),
+            enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+            exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+        ) {
+            SelectionBadge()
+        }
     }
 }
 
@@ -749,23 +917,29 @@ private fun BoxScope.MediaTopBadges(
     medium: Medium,
     style: MediaGridStyle,
     labels: MediaCellLabels,
+    dense: Boolean = false,
 ) {
-    if (medium.isVideo() || medium.isPortrait()) {
+    if (medium.isVideo() || (!dense && medium.isPortrait())) {
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(8.dp)
+                .padding(if (dense) 4.dp else 6.dp)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.45f))
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .background(Color.Black.copy(alpha = 0.64f))
+                .padding(horizontal = if (dense) 4.dp else 7.dp, vertical = if (dense) 2.dp else 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             val icon = if (medium.isVideo()) Icons.Rounded.PlayArrow else Icons.Rounded.CropPortrait
             if (medium.isVideo() || style.showFileTypes) {
-                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(if (dense) 12.dp else 15.dp),
+                )
             }
-            if (medium.isVideo() && style.showVideoDuration) {
+            if (!dense && medium.isVideo() && style.showVideoDuration) {
                 Text(
                     text = medium.videoDuration.getFormattedDuration(),
                     color = Color.White,
@@ -775,7 +949,8 @@ private fun BoxScope.MediaTopBadges(
         }
     }
 
-    if (style.showFileTypes && (medium.isGIF() || medium.isRaw() || medium.isSVG())) {
+    val isSpecialFileType = medium.isGIF() || medium.isRaw() || medium.isSVG()
+    if (!dense && style.showFileTypes && isSpecialFileType) {
         val label = when (medium.type) {
             TYPE_GIFS -> labels.gifLabel
             TYPE_RAWS -> labels.rawLabel
@@ -784,9 +959,9 @@ private fun BoxScope.MediaTopBadges(
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 8.dp, top = 38.dp)
+                .padding(start = 6.dp, top = 36.dp)
                 .clip(FileTypeBadgeShape)
-                .background(Color.Black.copy(alpha = 0.55f))
+                .background(Color.Black.copy(alpha = 0.66f))
                 .padding(horizontal = 6.dp, vertical = 3.dp),
         ) {
             Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
@@ -801,8 +976,12 @@ private fun BoxScope.MediaBottomLabels(medium: Medium, style: MediaGridStyle) {
         modifier = Modifier
             .align(Alignment.BottomStart)
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.42f))
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                )
+            )
+            .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 6.dp),
     ) {
         Text(
             text = medium.name,
@@ -969,6 +1148,7 @@ private fun SelectionBadge(modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FolderBrowseGrid(
     directories: List<Directory>,
@@ -990,8 +1170,9 @@ fun FolderBrowseGrid(
     topPadding: Dp = 4.dp,
     selectionBarBottomPadding: Dp = 0.dp,
     selectionBar: (@Composable () -> Unit)? = null,
+    onColumnCountChange: ((Int) -> Unit)? = null,
 ) {
-    val spacing = SpacingDp(style.spacingPx)
+    val spacing = if (style.spacingPx > 0) SpacingDp(style.spacingPx) else DefaultFolderGridSpacing
     val contentPadding = PaddingValues(
         start = HorizontalGridPadding,
         end = HorizontalGridPadding,
@@ -1000,25 +1181,99 @@ fun FolderBrowseGrid(
     )
     val labels = rememberFolderCellLabels()
     val density = LocalDensity.current
+    val reducedMotion = rememberReducedMotion()
+    val placementSpec: FiniteAnimationSpec<IntOffset>? = if (reducedMotion) {
+        null
+    } else {
+        MaterialTheme.motionScheme.defaultSpatialSpec()
+    }
     val listThumbSizePx = remember(density) { with(density) { ListThumbnailSize.roundToPx() } }
+    val effectiveSpacingPx = remember(density, spacing) { with(density) { spacing.roundToPx() } }
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val availableSpan = if (style.horizontal) constraints.maxHeight else constraints.maxWidth
-        val cellSizePx = remember(availableSpan, columnCount, style.spacingPx, density) {
-            val edgePaddingPx = with(density) { (HorizontalGridPadding * 2).roundToPx() }
+        val availableSpanDp = if (style.horizontal) maxHeight else maxWidth
+        val edgePaddingPx = remember(density) { with(density) { (HorizontalGridPadding * 2).roundToPx() } }
+        val cellSizePx = remember(availableSpan, columnCount, effectiveSpacingPx, edgePaddingPx) {
             computeGridCellSizePx(
                 availableSpanPx = availableSpan,
                 columnCount = columnCount,
                 edgePaddingPx = edgePaddingPx,
-                spacingPx = style.spacingPx,
+                spacingPx = effectiveSpacingPx,
             )
         }
+        val cellWidthDp = remember(cellSizePx, density) { with(density) { cellSizePx.toDp() } }
+        val maxColumns = remember(availableSpanDp, spacing, columnCount) {
+            computeMaxGridColumns(
+                availableSpanDp = availableSpanDp.value,
+                horizontalPaddingDp = HorizontalGridPadding.value,
+                spacingDp = spacing.value,
+                currentColumnCount = columnCount,
+                minCellDp = MIN_FOLDER_CELL_DP,
+                minAdaptiveColumns = MIN_ADAPTIVE_FOLDER_COLUMNS,
+            )
+        }
+
+        val gridState = rememberLazyGridState(
+            initialFirstVisibleItemIndex = initialScroll?.index ?: 0,
+            initialFirstVisibleItemScrollOffset = initialScroll?.offset ?: 0,
+        )
+        var pendingAnchorScroll by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+        val pinchEnabled = !style.list && !reordering && onColumnCountChange != null && maxColumns > MIN_GRID_COLUMNS
+        val pinchState = rememberGridPinchResizeState(
+            columnCount = columnCount,
+            minColumns = MIN_GRID_COLUMNS,
+            maxColumns = maxColumns,
+            onBeforeColumnStep = { nextColumns, centroidPx ->
+                val nextCellPx = computeGridCellSizePx(
+                    availableSpanPx = availableSpan,
+                    columnCount = nextColumns,
+                    edgePaddingPx = edgePaddingPx,
+                    spacingPx = effectiveSpacingPx,
+                )
+                val targetIndex = computeAnchorScrollTarget(
+                    gridState = gridState,
+                    pivotPx = centroidPx,
+                    horizontal = style.horizontal,
+                    newColumnCount = nextColumns,
+                    newCellStridePx = nextCellPx + effectiveSpacingPx,
+                )
+                if (targetIndex != null) {
+                    pendingAnchorScroll = nextColumns to targetIndex
+                }
+            },
+            onColumnCountChange = onColumnCountChange,
+        )
+
+        LaunchedEffect(columnCount, pendingAnchorScroll) {
+            val pending = pendingAnchorScroll
+            if (pending != null && pending.first == columnCount) {
+                pendingAnchorScroll = null
+                gridState.scrollToItem(pending.second, 0)
+            }
+        }
+
+        var settledCellSizePx by remember { mutableIntStateOf(cellSizePx) }
+        LaunchedEffect(cellSizePx, pinchState.isPinching) {
+            if (!pinchState.isPinching) {
+                settledCellSizePx = cellSizePx
+            }
+        }
+        val decodeCellSizePx = if (pinchState.isPinching) settledCellSizePx else cellSizePx
+        val cellMetrics = GridCellLayoutMetrics(
+            cellSizePx = decodeCellSizePx,
+            cellWidthDp = cellWidthDp,
+            reducedMotion = reducedMotion,
+            placementSpec = placementSpec,
+        )
 
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
-            enabled = pullToRefresh && !style.horizontal,
-            modifier = Modifier.fillMaxSize(),
+            enabled = pullToRefresh && !style.horizontal && !pinchState.isPinching,
+            modifier = Modifier
+                .fillMaxSize()
+                .pinchToResizeGrid(enabled = pinchEnabled, state = pinchState),
         ) {
             when {
                 style.list -> {
@@ -1055,15 +1310,13 @@ fun FolderBrowseGrid(
                 }
 
                 style.horizontal -> {
-                    val gridState = rememberLazyGridState(
-                        initialFirstVisibleItemIndex = initialScroll?.index ?: 0,
-                        initialFirstVisibleItemScrollOffset = initialScroll?.offset ?: 0,
-                    )
                     PersistGridScroll(gridState, onScrollChanged)
                     LazyHorizontalGrid(
                         rows = GridCells.Fixed(columnCount),
                         state = gridState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .gridPinchVisualScale(pinchState),
                         contentPadding = contentPadding,
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                         verticalArrangement = Arrangement.spacedBy(spacing),
@@ -1074,7 +1327,7 @@ fun FolderBrowseGrid(
                             selectedKeys = selectedKeys,
                             reordering = reordering,
                             labels = labels,
-                            cellSizePx = cellSizePx,
+                            metrics = cellMetrics,
                             onItemClick = onItemClick,
                             onItemLongClick = onItemLongClick,
                             onMoveUp = onMoveUp,
@@ -1084,15 +1337,13 @@ fun FolderBrowseGrid(
                 }
 
                 else -> {
-                    val gridState = rememberLazyGridState(
-                        initialFirstVisibleItemIndex = initialScroll?.index ?: 0,
-                        initialFirstVisibleItemScrollOffset = initialScroll?.offset ?: 0,
-                    )
                     PersistGridScroll(gridState, onScrollChanged)
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columnCount),
                         state = gridState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .gridPinchVisualScale(pinchState),
                         contentPadding = contentPadding,
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                         verticalArrangement = Arrangement.spacedBy(spacing),
@@ -1103,7 +1354,7 @@ fun FolderBrowseGrid(
                             selectedKeys = selectedKeys,
                             reordering = reordering,
                             labels = labels,
-                            cellSizePx = cellSizePx,
+                            metrics = cellMetrics,
                             onItemClick = onItemClick,
                             onItemLongClick = onItemLongClick,
                             onMoveUp = onMoveUp,
@@ -1114,15 +1365,33 @@ fun FolderBrowseGrid(
             }
         }
 
-        if (selectionBar != null) {
-            Box(
+        if (pinchEnabled) {
+            GridDensityIndicatorPill(
+                visible = pinchState.showIndicator,
+                columnCount = pinchState.displayedColumnCount,
+                stepDirection = pinchState.lastStepDirection,
+                minColumns = MIN_GRID_COLUMNS,
+                maxColumns = maxColumns,
+                reducedMotion = reducedMotion,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(bottom = selectionBarBottomPadding + 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                selectionBar()
+                    .align(Alignment.TopCenter)
+                    .padding(top = topPadding + 8.dp),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = selectionBar != null,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(bottom = selectionBarBottomPadding + 8.dp),
+            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
+            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
+        ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                selectionBar?.invoke()
             }
         }
     }
@@ -1134,7 +1403,7 @@ private fun LazyGridScope.folderGridItems(
     selectedKeys: Set<Int>,
     reordering: Boolean,
     labels: FolderCellLabels,
-    cellSizePx: Int,
+    metrics: GridCellLayoutMetrics,
     onItemClick: (Directory) -> Unit,
     onItemLongClick: (Directory) -> Unit,
     onMoveUp: (Directory) -> Unit,
@@ -1151,15 +1420,23 @@ private fun LazyGridScope.folderGridItems(
             selected = selectedKeys.contains(directory.path.hashCode()),
             reordering = reordering,
             labels = labels,
-            cellSizePx = cellSizePx,
+            cellSizePx = metrics.cellSizePx,
+            cellWidthDp = metrics.cellWidthDp,
+            reducedMotion = metrics.reducedMotion,
             onItemClick = onItemClick,
             onItemLongClick = onItemLongClick,
             onMoveUp = onMoveUp,
             onMoveDown = onMoveDown,
+            modifier = Modifier.animateItem(
+                fadeInSpec = null,
+                fadeOutSpec = null,
+                placementSpec = metrics.placementSpec,
+            ),
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FolderGridCell(
     directory: Directory,
@@ -1168,18 +1445,54 @@ private fun FolderGridCell(
     reordering: Boolean,
     labels: FolderCellLabels,
     cellSizePx: Int,
+    cellWidthDp: Dp,
+    reducedMotion: Boolean,
     onItemClick: (Directory) -> Unit,
     onItemLongClick: (Directory) -> Unit,
     onMoveUp: (Directory) -> Unit,
     onMoveDown: (Directory) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val shape = if (style.roundedCorners) FolderRoundedCardShape else FolderSquareCardShape
-    val thumbShape = if (style.roundedCorners) FolderRoundedThumbShape else FolderSquareThumbShape
+    val colors = MaterialTheme.colorScheme
+    val cornerSpec = if (reducedMotion) snap<Dp>() else MaterialTheme.motionScheme.fastSpatialSpec()
+    val targetCardCorner = when {
+        !style.roundedCorners -> 10.dp
+        cellWidthDp >= 140.dp -> 24.dp
+        cellWidthDp >= 100.dp -> 20.dp
+        else -> 16.dp
+    }
+    val targetThumbCorner = when {
+        !style.roundedCorners -> 6.dp
+        cellWidthDp >= 140.dp -> 18.dp
+        cellWidthDp >= 100.dp -> 14.dp
+        else -> 10.dp
+    }
+    val cardCorner by animateDpAsState(
+        targetValue = targetCardCorner,
+        animationSpec = cornerSpec,
+        label = "folder-card-corner",
+    )
+    val thumbCorner by animateDpAsState(
+        targetValue = targetThumbCorner,
+        animationSpec = cornerSpec,
+        label = "folder-thumb-corner",
+    )
+    val shape = RoundedCornerShape(cardCorner)
+    val thumbShape = RoundedCornerShape(thumbCorner)
+    val compactCell = cellWidthDp < 100.dp
+    val cardPadding = if (compactCell) 4.dp else 6.dp
+
     Surface(
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (selected) colors.primaryContainer else colors.surfaceContainer,
         shape = shape,
-        modifier = Modifier
+        border = if (selected) {
+            BorderStroke(2.dp, colors.primary)
+        } else {
+            BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.24f))
+        },
+        modifier = modifier
             .fillMaxWidth()
+            .clip(shape)
             .combinedClickable(
                 onClick = { onItemClick(directory) },
                 onLongClick = { onItemLongClick(directory) },
@@ -1194,7 +1507,7 @@ private fun FolderGridCell(
                 )
             },
     ) {
-        Column(Modifier.padding(6.dp)) {
+        Column(Modifier.padding(cardPadding)) {
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -1212,9 +1525,18 @@ private fun FolderGridCell(
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                            .background(colors.primary.copy(alpha = 0.22f))
                     )
-                    SelectionBadge(Modifier.align(Alignment.TopEnd).padding(6.dp))
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = selected,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                    enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                        fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                        fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                ) {
+                    SelectionBadge()
                 }
                 if (style.pinnedPaths.contains(directory.path)) {
                     Badge(modifier = Modifier.align(Alignment.TopStart).padding(6.dp), contentDescription = null) {
@@ -1246,8 +1568,15 @@ private fun FolderGridCell(
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            FolderLabels(directory, style)
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = if (compactCell) 4.dp else 6.dp,
+                    vertical = if (compactCell) 6.dp else 8.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                FolderLabels(directory, style, selected = selected)
+            }
         }
     }
 }
@@ -1319,11 +1648,15 @@ private fun FolderListRow(
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                FolderLabels(directory, style)
+                FolderLabels(directory, style, selected = selected)
                 Text(
                     text = "${directory.path.substringBeforeLast("/")}/",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1341,7 +1674,7 @@ private fun FolderListRow(
 }
 
 @Composable
-private fun FolderLabels(directory: Directory, style: FolderGridStyle) {
+private fun FolderLabels(directory: Directory, style: FolderGridStyle, selected: Boolean = false) {
     var nameCount = directory.name
     if (style.showMediaCount == FOLDER_MEDIA_CNT_BRACKETS) {
         nameCount += " (${directory.subfoldersMediaCount})"
@@ -1349,18 +1682,22 @@ private fun FolderLabels(directory: Directory, style: FolderGridStyle) {
     if (style.groupDirectSubfolders && directory.subfoldersCount > 1) {
         nameCount += " [${directory.subfoldersCount}]"
     }
+    val colors = MaterialTheme.colorScheme
     Text(
         text = nameCount,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.titleSmall,
+        color = if (selected) colors.onPrimaryContainer else colors.onSurface,
         maxLines = if (style.limitFolderTitle) 1 else 2,
         overflow = TextOverflow.Ellipsis,
     )
     if (style.showMediaCount == FOLDER_MEDIA_CNT_LINE) {
+        val count = directory.subfoldersMediaCount
         Text(
-            text = directory.subfoldersMediaCount.toString(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = pluralStringResource(org.fossify.commons.R.plurals.items, count, count),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

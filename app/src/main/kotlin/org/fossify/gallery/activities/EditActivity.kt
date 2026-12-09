@@ -12,6 +12,12 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.graphics.scale
 import androidx.activity.compose.setContent
 import androidx.core.net.toUri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,15 +44,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CropRotate
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +68,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,11 +77,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -244,32 +263,46 @@ class EditActivity : BaseCropActivity() {
         }
     }
 
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     private fun EditorContent() {
         val revision = editorRevision
+        val colors = MaterialTheme.colorScheme
         Column(
             Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+                .background(colors.surface)
+                .statusBarsPadding(),
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { finish() }) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.cancel), tint = MaterialTheme.colorScheme.onSurface)
+                    Icon(
+                        Icons.Rounded.ArrowBack,
+                        contentDescription = stringResource(org.fossify.commons.R.string.cancel),
+                        tint = colors.onSurface,
+                    )
                 }
                 Text(
                     text = getString(R.string.editor),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                    color = colors.onSurface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
                 )
                 var menuExpanded by androidx.compose.runtime.remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurface)
+                        Icon(
+                            Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(org.fossify.commons.R.string.more_options),
+                            tint = colors.onSurface,
+                        )
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(text = { Text(getString(org.fossify.commons.R.string.save_as)) }, onClick = {
@@ -292,157 +325,256 @@ class EditActivity : BaseCropActivity() {
                 }
                 Button(
                     onClick = { startSaveFlow(overwrite = isCropIntent) },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                 ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null)
+                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(getString(org.fossify.commons.R.string.save))
                 }
             }
 
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 10.dp, vertical = 6.dp),
-                factory = { editorHost },
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(ComposeColor.Black),
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { editorHost },
+                )
+            }
 
-            if (!isCropIntent) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = colors.surfaceContainerLow,
+                tonalElevation = 2.dp,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(top = 12.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    EditorModeButton(
-                        label = getString(org.fossify.commons.R.string.filter),
-                        selected = currPrimaryAction == PRIMARY_ACTION_FILTER,
-                        modifier = Modifier.weight(1f),
-                        onClick = { bottomFilterClicked(); editorRevision++ },
-                    )
-                    EditorModeButton(
-                        label = getString(R.string.transform),
-                        selected = currPrimaryAction == PRIMARY_ACTION_CROP_ROTATE,
-                        modifier = Modifier.weight(1f),
-                        onClick = { bottomCropRotateClicked(); editorRevision++ },
-                    )
-                    EditorModeButton(
-                        label = getString(R.string.draw),
-                        selected = currPrimaryAction == PRIMARY_ACTION_DRAW,
-                        modifier = Modifier.weight(1f),
-                        onClick = { bottomDrawClicked(); editorRevision++ },
-                    )
-                }
-            }
-
-            when (currPrimaryAction) {
-                PRIMARY_ACTION_FILTER -> {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(26.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                    ) {
-                        FilterStrip()
-                    }
-                }
-                PRIMARY_ACTION_CROP_ROTATE -> {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = { binding.bottomEditorCropRotateActions.bottomRotate.performClick() }) {
-                            Icon(Icons.Rounded.RotateRight, contentDescription = getString(R.string.rotate), tint = MaterialTheme.colorScheme.onSurface)
-                        }
-                        IconButton(onClick = { binding.bottomEditorCropRotateActions.bottomFlipHorizontally.performClick() }) {
-                            Icon(Icons.Rounded.Flip, contentDescription = getString(R.string.flip_horizontally), tint = MaterialTheme.colorScheme.onSurface)
-                        }
-                        IconButton(onClick = { binding.bottomEditorCropRotateActions.bottomFlipVertically.performClick() }) {
-                            Icon(Icons.Rounded.Flip, contentDescription = getString(R.string.flip_vertically), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 1.dp))
-                        }
-                        if (!isCropIntent) {
-                            FilledTonalButton(onClick = { binding.bottomEditorCropRotateActions.bottomResize.performClick() }, shape = RoundedCornerShape(16.dp)) {
-                                Text(getString(org.fossify.commons.R.string.resize))
-                            }
-                        }
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { binding.bottomEditorCropRotateActions.bottomAspectRatio.performClick(); editorRevision++ }) {
-                            Icon(Icons.Rounded.AspectRatio, contentDescription = getString(R.string.keep_aspect_ratio), tint = MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-                    if (currCropRotateAction == CROP_ROTATE_ASPECT_RATIO) {
+                    if (!isCropIntent) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
                         ) {
-                            AspectChip(getString(R.string.free_aspect_ratio), currAspectRatio == ASPECT_RATIO_FREE) {
-                                binding.bottomAspectRatios.bottomAspectRatioFree.performClick(); editorRevision++
-                            }
-                            AspectChip("1:1", currAspectRatio == ASPECT_RATIO_ONE_ONE) {
-                                binding.bottomAspectRatios.bottomAspectRatioOneOne.performClick(); editorRevision++
-                            }
-                            AspectChip("4:3", currAspectRatio == ASPECT_RATIO_FOUR_THREE) {
-                                binding.bottomAspectRatios.bottomAspectRatioFourThree.performClick(); editorRevision++
-                            }
-                            AspectChip("16:9", currAspectRatio == ASPECT_RATIO_SIXTEEN_NINE) {
-                                binding.bottomAspectRatios.bottomAspectRatioSixteenNine.performClick(); editorRevision++
-                            }
-                            AspectChip(getString(R.string.other_aspect_ratio), currAspectRatio == ASPECT_RATIO_OTHER) {
-                                binding.bottomAspectRatios.bottomAspectRatioOther.performClick(); editorRevision++
-                            }
+                            EditorModeSegment(
+                                label = getString(org.fossify.commons.R.string.filter),
+                                icon = Icons.Rounded.AutoFixHigh,
+                                selected = currPrimaryAction == PRIMARY_ACTION_FILTER,
+                                shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                                modifier = Modifier.weight(1f),
+                                onClick = { bottomFilterClicked(); editorRevision++ },
+                            )
+                            EditorModeSegment(
+                                label = getString(R.string.transform),
+                                icon = Icons.Rounded.CropRotate,
+                                selected = currPrimaryAction == PRIMARY_ACTION_CROP_ROTATE,
+                                shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
+                                modifier = Modifier.weight(1f),
+                                onClick = { bottomCropRotateClicked(); editorRevision++ },
+                            )
+                            EditorModeSegment(
+                                label = getString(R.string.draw),
+                                icon = Icons.Rounded.Brush,
+                                selected = currPrimaryAction == PRIMARY_ACTION_DRAW,
+                                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                                modifier = Modifier.weight(1f),
+                                onClick = { bottomDrawClicked(); editorRevision++ },
+                            )
                         }
                     }
-                }
-                PRIMARY_ACTION_DRAW -> {
-                    val brushColorLabel = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.change_color)
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(ComposeColor(drawColor))
-                                .semantics { contentDescription = brushColorLabel }
-                                .clickable { binding.bottomEditorDrawActions.bottomDrawColorClickable.performClick() },
-                        )
-                        Slider(
-                            value = config.lastEditorBrushSize.toFloat(),
-                            valueRange = 0f..100f,
-                            onValueChange = {
-                                config.lastEditorBrushSize = it.toInt()
-                                updateBrushSize(it.toInt())
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = { binding.bottomEditorDrawActions.bottomDrawUndo.performClick() }) {
-                            Icon(Icons.Rounded.Undo, contentDescription = getString(org.fossify.commons.R.string.undo), tint = MaterialTheme.colorScheme.onSurface)
+
+                    val motion = MaterialTheme.motionScheme
+                    AnimatedContent(
+                        targetState = currPrimaryAction,
+                        transitionSpec = {
+                            fadeIn(motion.fastEffectsSpec()) togetherWith
+                                fadeOut(motion.fastEffectsSpec())
+                        },
+                        label = "editor-tool-tray",
+                    ) { action ->
+                        revision
+                        when (action) {
+                            PRIMARY_ACTION_FILTER -> FilterStrip()
+                            PRIMARY_ACTION_CROP_ROTATE -> TransformControls()
+                            PRIMARY_ACTION_DRAW -> DrawControls()
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun EditorModeSegment(
+        label: String,
+        icon: ImageVector,
+        selected: Boolean,
+        shapes: androidx.compose.material3.ToggleButtonShapes,
+        modifier: Modifier = Modifier,
+        onClick: () -> Unit,
+    ) {
+        FilledTonalToggleButton(
+            checked = selected,
+            onCheckedChange = { onClick() },
+            modifier = modifier.height(48.dp),
+            shapes = shapes,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(ToggleButtonDefaults.IconSize))
+            Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 
     @Composable
-    private fun EditorModeButton(
-        label: String,
-        selected: Boolean,
-        modifier: Modifier = Modifier,
-        onClick: () -> Unit,
-    ) {
-        Surface(
-            modifier = modifier,
-            shape = RoundedCornerShape(20.dp),
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-            onClick = onClick,
+    private fun TransformControls() {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(vertical = 14.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilledTonalIconButton(
+                    onClick = { binding.bottomEditorCropRotateActions.bottomRotate.performClick() },
+                ) {
+                    Icon(Icons.Rounded.RotateRight, contentDescription = getString(R.string.rotate))
+                }
+                FilledTonalIconButton(
+                    onClick = { binding.bottomEditorCropRotateActions.bottomFlipHorizontally.performClick() },
+                ) {
+                    Icon(Icons.Rounded.Flip, contentDescription = getString(R.string.flip_horizontally))
+                }
+                FilledTonalIconButton(
+                    onClick = { binding.bottomEditorCropRotateActions.bottomFlipVertically.performClick() },
+                ) {
+                    Icon(
+                        Icons.Rounded.Flip,
+                        contentDescription = getString(R.string.flip_vertically),
+                        modifier = Modifier.rotate(90f),
+                    )
+                }
+                if (!isCropIntent) {
+                    FilledTonalButton(
+                        onClick = { binding.bottomEditorCropRotateActions.bottomResize.performClick() },
+                        shape = CircleShape,
+                    ) {
+                        Text(getString(org.fossify.commons.R.string.resize))
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                FilledIconToggleButton(
+                    checked = currCropRotateAction == CROP_ROTATE_ASPECT_RATIO,
+                    onCheckedChange = {
+                        binding.bottomEditorCropRotateActions.bottomAspectRatio.performClick()
+                        editorRevision++
+                    },
+                ) {
+                    Icon(Icons.Rounded.AspectRatio, contentDescription = getString(R.string.keep_aspect_ratio))
+                }
+            }
+            AnimatedVisibility(visible = currCropRotateAction == CROP_ROTATE_ASPECT_RATIO) {
+                val aspectOptions = listOf(
+                    Triple(getString(R.string.free_aspect_ratio), currAspectRatio == ASPECT_RATIO_FREE) {
+                        binding.bottomAspectRatios.bottomAspectRatioFree.performClick()
+                    },
+                    Triple("1:1", currAspectRatio == ASPECT_RATIO_ONE_ONE) {
+                        binding.bottomAspectRatios.bottomAspectRatioOneOne.performClick()
+                    },
+                    Triple("4:3", currAspectRatio == ASPECT_RATIO_FOUR_THREE) {
+                        binding.bottomAspectRatios.bottomAspectRatioFourThree.performClick()
+                    },
+                    Triple("16:9", currAspectRatio == ASPECT_RATIO_SIXTEEN_NINE) {
+                        binding.bottomAspectRatios.bottomAspectRatioSixteenNine.performClick()
+                    },
+                    Triple(getString(R.string.other_aspect_ratio), currAspectRatio == ASPECT_RATIO_OTHER) {
+                        binding.bottomAspectRatios.bottomAspectRatioOther.performClick()
+                    },
+                )
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(aspectOptions) { _, (label, selected, onClick) ->
+                        AspectChip(label, selected) {
+                            onClick()
+                            editorRevision++
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun DrawControls() {
+        val brushColorLabel = stringResource(org.fossify.commons.R.string.change_color)
+        val brushSize = config.lastEditorBrushSize
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                modifier = Modifier
+                    .size(48.dp)
+                    .semantics { contentDescription = brushColorLabel },
+                shape = CircleShape,
+                color = ComposeColor(drawColor),
+                border = BorderStroke(2.5.dp, MaterialTheme.colorScheme.outline),
+                onClick = { binding.bottomEditorDrawActions.bottomDrawColorClickable.performClick() },
+            ) {}
+            Slider(
+                value = brushSize.toFloat(),
+                valueRange = 0f..100f,
+                onValueChange = {
+                    config.lastEditorBrushSize = it.toInt()
+                    updateBrushSize(it.toInt())
+                    editorRevision++
+                },
+                modifier = Modifier.weight(1f),
             )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Text(
+                    text = brushSize.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+            FilledTonalIconButton(
+                onClick = { binding.bottomEditorDrawActions.bottomDrawUndo.performClick() },
+            ) {
+                Icon(Icons.Rounded.Undo, contentDescription = getString(org.fossify.commons.R.string.undo))
+            }
         }
     }
 
@@ -451,6 +583,7 @@ class EditActivity : BaseCropActivity() {
         FilterChip(
             selected = selected,
             onClick = onClick,
+            shape = CircleShape,
             label = { Text(label) },
         )
     }
@@ -458,25 +591,25 @@ class EditActivity : BaseCropActivity() {
     @Composable
     private fun FilterStrip() {
         if (filterItems.isEmpty()) {
-            Spacer(Modifier.fillMaxWidth().height(112.dp))
+            Spacer(Modifier.fillMaxWidth().height(104.dp))
             return
         }
 
         val thumbnailSize = with(LocalDensity.current) {
             resources.getDimension(R.dimen.bottom_filters_thumbnail_size).toDp()
         }
-        val thumbnailShape = RoundedCornerShape(12.dp)
+        val thumbnailShape = RoundedCornerShape(16.dp)
 
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             itemsIndexed(filterItems) { index, filterItem ->
                 val selected = index == selectedFilterIndex
                 Column(
                     modifier = Modifier
-                        .width(thumbnailSize)
+                        .width(thumbnailSize + 4.dp)
                         .clip(thumbnailShape)
                         .selectable(
                             selected = selected,
@@ -499,19 +632,27 @@ class EditActivity : BaseCropActivity() {
                             .clip(thumbnailShape)
                             .then(
                                 if (selected) {
-                                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, thumbnailShape)
+                                    Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, thumbnailShape)
                                 } else {
-                                    Modifier
+                                    Modifier.border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                        thumbnailShape,
+                                    )
                                 }
                             ),
                     )
                     Text(
                         text = filterItem.filter.name.orEmpty(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp),
+                        modifier = Modifier.padding(top = 6.dp),
                     )
                 }
             }

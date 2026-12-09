@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -26,9 +27,11 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import org.fossify.gallery.ui.connectedSegmentedShape
 
 internal data class SettingsChoice(val value: Int, @StringRes val label: Int)
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SettingsChoiceDialog(
     title: String,
@@ -39,37 +42,36 @@ internal fun SettingsChoiceDialog(
     trailingContent: (@Composable (Int) -> Unit)? = null,
 ) {
     Dialog(onDismissRequest = onDismiss) {
+        val colors = MaterialTheme.colorScheme
         Surface(
             modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().semantics { paneTitle = title },
             shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = colors.surfaceContainerHigh,
         ) {
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(20.dp)
                     .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                    color = colors.onSurface,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 12.dp).semantics { heading() },
                 )
-                options.forEach { option ->
+                options.forEachIndexed { index, option ->
                     val selected = option.value == selectedValue
                     Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
+                        shape = connectedSegmentedShape(index, options.size),
+                        color = if (selected) colors.primaryContainer else colors.surfaceContainerLow,
+                        contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface,
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 52.dp)
+                                .heightIn(min = 54.dp)
                                 .selectable(selected = selected, role = Role.RadioButton) {
                                     onDismiss()
                                     onSelect(option.value)

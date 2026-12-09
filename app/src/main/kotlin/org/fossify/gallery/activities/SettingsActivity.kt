@@ -8,6 +8,7 @@ import android.text.TextUtils
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,36 +33,51 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,6 +85,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import org.fossify.commons.dialogs.*
@@ -79,8 +97,8 @@ import org.fossify.gallery.dialogs.*
 import org.fossify.gallery.extensions.*
 import org.fossify.gallery.helpers.*
 import org.fossify.gallery.models.AlbumCover
-import org.fossify.gallery.ui.dialogs.SettingsChoice
-import org.fossify.gallery.ui.dialogs.SettingsChoiceDialog
+import org.fossify.gallery.ui.ExpressiveSwitch
+import org.fossify.gallery.ui.connectedSegmentedShape
 import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 import org.fossify.gallery.ui.theme.LocalGalleryAppearance
 import org.fossify.gallery.ui.theme.galleryColorScheme
@@ -90,8 +108,6 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.Locale
 import kotlin.system.exitProcess
-
-private enum class AppearanceMenu { Theme, Palette }
 
 private val GalleryThemeMode.label: Int
     get() = when (this) {
@@ -108,9 +124,6 @@ private val GalleryThemePalette.label: Int
         GalleryThemePalette.Violet -> R.string.gallery_appearance_palette_violet
         GalleryThemePalette.Plum -> R.string.gallery_appearance_palette_plum
     }
-
-private val ThemeChoices = GalleryThemeMode.entries.map { SettingsChoice(it.ordinal, it.label) }
-private val PaletteChoices = GalleryThemePalette.entries.map { SettingsChoice(it.ordinal, it.label) }
 
 private class SettingSpec(
     val title: () -> String,
@@ -166,17 +179,20 @@ class SettingsActivity : SimpleActivity() {
         }
     }
 
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     private fun SettingsContent() {
         val revisionValue = revision
         val context = LocalContext.current
-        var appearanceMenu by rememberSaveable { mutableStateOf<AppearanceMenu?>(null) }
+        val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = MaterialTheme.colorScheme.surface,
             contentWindowInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
                 .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-            topBar = { SettingsTopBar() },
+            topBar = { SettingsTopBar(scrollBehavior) },
         ) { contentPadding ->
             BoxWithConstraints(
                 modifier = Modifier
@@ -185,17 +201,17 @@ class SettingsActivity : SimpleActivity() {
                     .consumeWindowInsets(contentPadding),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                val gutter = if (maxWidth < 360.dp) 16.dp else 24.dp
+                val gutter = if (maxWidth < 360.dp) 14.dp else 20.dp
                 Column(
                     modifier = Modifier
                         .widthIn(max = 680.dp)
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = gutter, vertical = 16.dp),
+                        .padding(horizontal = gutter, vertical = 12.dp),
                 ) {
                     AppearancePanel(
-                        onChooseTheme = { appearanceMenu = AppearanceMenu.Theme },
-                        onChoosePalette = { appearanceMenu = AppearanceMenu.Palette },
+                        onSelectTheme = { context.config.themeMode = it },
+                        onSelectPalette = { context.config.colorPalette = it },
                     )
                     settingsGroups().forEach { group ->
                         val items = group.items.filter { it.visible() }
@@ -207,39 +223,16 @@ class SettingsActivity : SimpleActivity() {
                 }
             }
         }
-
-        val appearance = LocalGalleryAppearance.current
-        when (appearanceMenu) {
-            AppearanceMenu.Theme -> SettingsChoiceDialog(
-                title = stringResource(R.string.gallery_appearance_theme),
-                options = ThemeChoices,
-                selectedValue = appearance.mode.ordinal,
-                onDismiss = { appearanceMenu = null },
-                onSelect = { context.config.themeMode = GalleryThemeMode.entries[it] },
-            )
-            AppearanceMenu.Palette -> SettingsChoiceDialog(
-                title = stringResource(R.string.gallery_appearance_color_palette),
-                options = PaletteChoices,
-                selectedValue = appearance.palette.ordinal,
-                onDismiss = { appearanceMenu = null },
-                onSelect = { context.config.colorPalette = GalleryThemePalette.entries[it] },
-                trailingContent = { PaletteSwatches(GalleryThemePalette.entries[it]) },
-            )
-            null -> Unit
-        }
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
     @Composable
-    private fun SettingsTopBar() {
+    private fun SettingsTopBar(scrollBehavior: TopAppBarScrollBehavior) {
         val colors = MaterialTheme.colorScheme
-        val titleStyle = MaterialTheme.typography.headlineSmall
-        val titleHeight = with(LocalDensity.current) { titleStyle.lineHeight.toDp() }
-        TopAppBar(
+        MediumFlexibleTopAppBar(
             title = {
                 Text(
                     text = stringResource(org.fossify.commons.R.string.settings),
-                    style = titleStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading() },
@@ -253,63 +246,143 @@ class SettingsActivity : SimpleActivity() {
                     )
                 }
             },
-            expandedHeight = maxOf(64.dp, titleHeight + 16.dp),
             windowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top),
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = colors.surface,
+                scrolledContainerColor = colors.surfaceContainer,
                 titleContentColor = colors.onSurface,
                 navigationIconContentColor = colors.onSurface,
             ),
+            scrollBehavior = scrollBehavior,
         )
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
-    private fun AppearancePanel(onChooseTheme: () -> Unit, onChoosePalette: () -> Unit) {
+    private fun AppearancePanel(
+        onSelectTheme: (GalleryThemeMode) -> Unit,
+        onSelectPalette: (GalleryThemePalette) -> Unit,
+    ) {
         val appearance = LocalGalleryAppearance.current
         val colors = MaterialTheme.colorScheme
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
-            color = colors.primary,
-            contentColor = colors.onPrimary,
+            shape = RoundedCornerShape(32.dp),
+            color = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer,
         ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(CommonsR.string.color_customization),
-                        modifier = Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.headlineMediumEmphasized,
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(CommonsR.string.color_customization),
+                            modifier = Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.headlineSmallEmphasized,
+                        )
+                        Text(
+                            text = "${stringResource(appearance.mode.label)} · ${stringResource(appearance.palette.label)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onPrimaryContainer.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Surface(
-                        shape = MaterialShapes.Cookie6Sided.toShape(),
-                        color = colors.primaryContainer,
-                        contentColor = colors.onPrimaryContainer,
+                        shape = MaterialShapes.Cookie9Sided.toShape(),
+                        color = colors.primary,
+                        contentColor = colors.onPrimary,
                     ) {
-                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                            Icon(painterResource(CommonsR.drawable.ic_edit_vector), contentDescription = null)
+                        Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    SettingsConnectedRow(colors.surfaceContainerLow, colors.onSurface, first = true) {
-                        SettingsAction(
-                            label = R.string.gallery_appearance_theme,
-                            summary = stringResource(appearance.mode.label),
-                            onClick = onChooseTheme,
-                        )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = connectedSegmentedShape(index = 0, count = 2),
+                        color = colors.surfaceContainerLow,
+                        contentColor = colors.onSurface,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.gallery_appearance_theme),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                            val modes = listOf(
+                                Triple(GalleryThemeMode.System, Icons.Rounded.BrightnessAuto, ButtonGroupDefaults.connectedLeadingButtonShapes()),
+                                Triple(GalleryThemeMode.Light, Icons.Rounded.LightMode, ButtonGroupDefaults.connectedMiddleButtonShapes()),
+                                Triple(GalleryThemeMode.Dark, Icons.Rounded.DarkMode, ButtonGroupDefaults.connectedTrailingButtonShapes()),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                            ) {
+                                modes.forEach { (mode, icon, shapes) ->
+                                    val selected = appearance.mode == mode
+                                    val weight = if (mode == GalleryThemeMode.System) 1.45f else 1f
+                                    FilledTonalToggleButton(
+                                        checked = selected,
+                                        onCheckedChange = { onSelectTheme(mode) },
+                                        modifier = Modifier.weight(weight).height(44.dp),
+                                        shapes = shapes,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                    ) {
+                                        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = stringResource(mode.label),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
-                    SettingsConnectedRow(colors.surfaceContainerLow, colors.onSurface, last = true) {
-                        SettingsAction(
-                            label = R.string.gallery_appearance_color_palette,
-                            summary = stringResource(appearance.palette.label),
-                            trailingContent = { PaletteSwatches(appearance.palette) },
-                            onClick = onChoosePalette,
-                        )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = connectedSegmentedShape(index = 1, count = 2),
+                        color = colors.surfaceContainerLow,
+                        contentColor = colors.onSurface,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.gallery_appearance_color_palette),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(GalleryThemePalette.entries) { palette ->
+                                    PaletteChip(
+                                        palette = palette,
+                                        selected = appearance.palette == palette,
+                                        onClick = { onSelectPalette(palette) },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -317,96 +390,85 @@ class SettingsActivity : SimpleActivity() {
     }
 
     @Composable
-    private fun PaletteSwatches(palette: GalleryThemePalette) {
-        val mode = LocalGalleryAppearance.current.mode
-        val scheme = LocalContext.current.galleryColorScheme(palette, mode.isDark(isSystemInDarkTheme()))
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Box(Modifier.size(12.dp).background(scheme.primary, CircleShape))
-            Box(Modifier.size(12.dp).background(scheme.secondary, CircleShape))
-            Box(Modifier.size(12.dp).background(scheme.tertiary, CircleShape))
-        }
-    }
-
-    @Composable
-    private fun SettingsConnectedRow(
-        color: androidx.compose.ui.graphics.Color,
-        contentColor: androidx.compose.ui.graphics.Color,
-        first: Boolean = false,
-        last: Boolean = false,
-        content: @Composable () -> Unit,
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = connectedSettingsShape(first, last),
-            color = color,
-            contentColor = contentColor,
-            content = content,
-        )
-    }
-
-    private fun connectedSettingsShape(first: Boolean, last: Boolean): RoundedCornerShape {
-        val top = if (first) 24.dp else 6.dp
-        val bottom = if (last) 24.dp else 6.dp
-        return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
-    }
-
-    @Composable
-    private fun SettingsAction(
-        @StringRes label: Int,
-        summary: String? = null,
-        summaryColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant,
-        trailingContent: (@Composable () -> Unit)? = null,
+    private fun PaletteChip(
+        palette: GalleryThemePalette,
+        selected: Boolean,
         onClick: () -> Unit,
     ) {
-        Row(
+        val mode = LocalGalleryAppearance.current.mode
+        val previewScheme = LocalContext.current.galleryColorScheme(palette, mode.isDark(isSystemInDarkTheme()))
+        val colors = MaterialTheme.colorScheme
+        Surface(
+            shape = CircleShape,
+            color = if (selected) colors.primaryContainer else colors.surfaceContainerLow,
+            contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface,
+            border = if (selected) {
+                BorderStroke(1.5.dp, colors.primary)
+            } else {
+                BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.4f))
+            },
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .clip(CircleShape)
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
-                summary?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = summaryColor,
-                    )
+            Row(
+                modifier = Modifier.padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(previewScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = previewScheme.onPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(13.dp)
+                                .background(previewScheme.tertiaryContainer),
+                        )
+                    }
                 }
+                Text(
+                    text = stringResource(palette.label),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
             }
-            trailingContent?.invoke()
         }
     }
 
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     private fun SettingsSection(title: String, items: List<SettingSpec>) {
-        Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 22.dp)) {
             Text(
                 text = title,
                 modifier = Modifier
-                    .padding(start = 4.dp, end = 4.dp, bottom = 8.dp)
+                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
                     .semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = MaterialTheme.colorScheme.primary,
             )
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 0.dp,
-            ) {
-                Column {
-                    items.forEachIndexed { index, item ->
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                items.forEachIndexed { index, item ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = connectedSegmentedShape(index, items.size),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ) {
                         SettingsRow(item)
-                        if (index != items.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 20.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            )
-                        }
                     }
                 }
             }
@@ -429,7 +491,7 @@ class SettingsActivity : SimpleActivity() {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .heightIn(min = 56.dp)
                 .then(interaction)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -438,7 +500,7 @@ class SettingsActivity : SimpleActivity() {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = item.title(),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (!summary.isNullOrBlank()) {
@@ -452,7 +514,13 @@ class SettingsActivity : SimpleActivity() {
                 }
             }
             if (checked != null) {
-                Switch(checked = checked, onCheckedChange = null)
+                ExpressiveSwitch(checked = checked, onCheckedChange = null)
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                )
             }
         }
     }

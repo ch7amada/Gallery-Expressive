@@ -5,33 +5,53 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -61,24 +81,65 @@ import org.fossify.commons.helpers.isRPlus
 import org.fossify.commons.models.FAQItem
 import org.fossify.gallery.BuildConfig
 import org.fossify.gallery.R
+import org.fossify.gallery.ui.connectedSegmentedShape
 import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 import org.fossify.commons.R as CommonsR
 
+private data class AboutLinkItem(
+    val labelRes: Int,
+    val icon: ImageVector,
+    val external: Boolean,
+    val onClick: () -> Unit,
+)
+
 class AboutActivity : SimpleActivity() {
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             GalleryExpressiveTheme {
+                val colors = MaterialTheme.colorScheme
+                val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+                val links = listOf(
+                    AboutLinkItem(R.string.about_source, Icons.Rounded.Code, true) { launchViewIntent(FORK_URL) },
+                    AboutLinkItem(R.string.about_releases, Icons.Rounded.NewReleases, true) {
+                        launchViewIntent("$FORK_URL/releases")
+                    },
+                    AboutLinkItem(R.string.about_upstream, Icons.Rounded.AccountTree, true) {
+                        launchViewIntent("https://github.com/FossifyOrg/Gallery")
+                    },
+                    AboutLinkItem(
+                        CommonsR.string.frequently_asked_questions,
+                        Icons.AutoMirrored.Rounded.HelpOutline,
+                        false,
+                        ::openFaq,
+                    ),
+                    AboutLinkItem(CommonsR.string.privacy_policy, Icons.Rounded.Policy, true) {
+                        launchViewIntent("https://www.fossify.org/policy/gallery")
+                    },
+                    AboutLinkItem(R.string.about_license, Icons.Rounded.Gavel, true) {
+                        launchViewIntent("$FORK_URL/blob/HEAD/LICENSE")
+                    },
+                    AboutLinkItem(CommonsR.string.third_party_licences, Icons.Rounded.Description, false, ::openThirdPartyLicenses),
+                )
                 Scaffold(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    containerColor = colors.surface,
                     topBar = {
-                        TopAppBar(
+                        MediumFlexibleTopAppBar(
                             title = { Text(stringResource(CommonsR.string.about)) },
                             navigationIcon = {
                                 IconButton(onClick = ::finish) {
                                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(CommonsR.string.back))
                                 }
                             },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = colors.surface,
+                                scrolledContainerColor = colors.surfaceContainer,
+                            ),
+                            scrollBehavior = scrollBehavior,
                         )
                     },
                 ) { contentPadding ->
@@ -87,65 +148,117 @@ class AboutActivity : SimpleActivity() {
                             .fillMaxSize()
                             .padding(contentPadding)
                             .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        Card(
+                        Surface(
                             modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                            shape = RoundedCornerShape(32.dp),
+                            color = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer,
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                modifier = Modifier.fillMaxWidth().padding(28.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Image(
-                                    painter = painterResource(R.drawable.ic_launcher_foreground),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(80.dp).background(colorResource(R.color.launcher_background), CircleShape),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(88.dp)
+                                        .clip(MaterialShapes.Cookie9Sided.toShape())
+                                        .background(colorResource(R.color.launcher_background)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Image(
+                                        painter = painterResource(R.drawable.ic_launcher_foreground),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(82.dp),
+                                    )
+                                }
                                 Text(
                                     text = stringResource(R.string.app_name),
-                                    style = MaterialTheme.typography.displaySmall,
+                                    style = MaterialTheme.typography.headlineMediumEmphasized,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.semantics { heading() },
                                 )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.surfaceContainerLowest,
+                                    contentColor = colors.onSurface,
+                                ) {
+                                    Text(
+                                        text = stringResource(CommonsR.string.version_placeholder, BuildConfig.VERSION_NAME),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                    )
+                                }
                                 Text(
-                                    text = stringResource(CommonsR.string.version_placeholder, BuildConfig.VERSION_NAME),
+                                    text = stringResource(R.string.about_description),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = colors.onPrimaryContainer.copy(alpha = 0.84f),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(top = 4.dp),
                                 )
                                 Text(
                                     text = packageName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onPrimaryContainer.copy(alpha = 0.68f),
                                 )
                             }
                         }
 
-                        Column(modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()) {
-                            Text(stringResource(R.string.about_description), Modifier.padding(bottom = 12.dp))
-                            TextButton(onClick = { launchViewIntent(FORK_URL) }) {
-                                Text(stringResource(R.string.about_source))
-                            }
-                            TextButton(onClick = { launchViewIntent("$FORK_URL/releases") }) {
-                                Text(stringResource(R.string.about_releases))
-                            }
-                            TextButton(onClick = { launchViewIntent("https://github.com/FossifyOrg/Gallery") }) {
-                                Text(stringResource(R.string.about_upstream))
-                            }
-                            TextButton(onClick = ::openFaq) {
-                                Text(stringResource(CommonsR.string.frequently_asked_questions))
-                            }
-                            TextButton(onClick = { launchViewIntent("https://www.fossify.org/policy/gallery") }) {
-                                Text(stringResource(CommonsR.string.privacy_policy))
-                            }
-                            TextButton(onClick = { launchViewIntent("$FORK_URL/blob/HEAD/LICENSE") }) {
-                                Text(stringResource(R.string.about_license))
-                            }
-                            TextButton(onClick = ::openThirdPartyLicenses) {
-                                Text(stringResource(CommonsR.string.third_party_licences))
+                        Column(
+                            modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            links.forEachIndexed { index, item ->
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = connectedSegmentedShape(index, links.size),
+                                    color = colors.surfaceContainer,
+                                    contentColor = colors.onSurface,
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 56.dp)
+                                            .clickable(role = Role.Button, onClick = item.onClick)
+                                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.secondaryContainer),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = item.icon,
+                                                contentDescription = null,
+                                                tint = colors.onSecondaryContainer,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                        Text(
+                                            text = stringResource(item.labelRes),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Icon(
+                                            imageVector = if (item.external) {
+                                                Icons.AutoMirrored.Rounded.OpenInNew
+                                            } else {
+                                                Icons.AutoMirrored.Rounded.KeyboardArrowRight
+                                            },
+                                            contentDescription = null,
+                                            tint = colors.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

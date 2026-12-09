@@ -261,6 +261,8 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
     private var mStoredPrimaryColor = 0
     private var mStoredStyleString = ""
     private var mStoredAllMediaFilterState = ""
+    private var mStoredDirColumnCnt = 0
+    private var mStoredMediaColumnCnt = 0
 
     private var rootDestination by mutableStateOf(RootDestination.FOLDERS)
     private var displayedDirs by mutableStateOf<List<Directory>>(emptyList())
@@ -602,6 +604,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                                 }
                             },
                             selectionBar = mediaSelectionBar,
+                            onColumnCountChange = { updateColumnCount(allMedia = true, newCount = it) },
                         )
                     } else {
                         FolderBrowseGrid(
@@ -634,6 +637,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                             selectionBarBottomPadding = bottomClearance,
                             modifier = modifier,
                             selectionBar = dirSelectionBar,
+                            onColumnCountChange = { updateColumnCount(allMedia = false, newCount = it) },
                         )
                     }
                 }
@@ -981,6 +985,12 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             layoutRevision++
         }
 
+        if (mStoredDirColumnCnt != config.dirColumnCnt || mStoredMediaColumnCnt != config.mediaColumnCnt) {
+            mStoredDirColumnCnt = config.dirColumnCnt
+            mStoredMediaColumnCnt = config.mediaColumnCnt
+            layoutRevision++
+        }
+
         if (!isSearchActive) {
             if (rootDestination == RootDestination.ALL_MEDIA) {
                 if (rootMedia.isEmpty() || allMediaFilterChanged) loadRootAllMedia()
@@ -1098,6 +1108,8 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             mStoredScrollHorizontally = scrollHorizontally
             mStoredStyleString = "$folderStyle$showFolderMediaCount$limitFolderTitle"
             mStoredAllMediaFilterState = currentAllMediaFilterState()
+            mStoredDirColumnCnt = dirColumnCnt
+            mStoredMediaColumnCnt = mediaColumnCnt
         }
     }
 
@@ -1478,6 +1490,20 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             config.mediaColumnCnt -= 1
         } else {
             config.dirColumnCnt -= 1
+        }
+        columnCountChanged()
+    }
+
+    private fun updateColumnCount(allMedia: Boolean, newCount: Int) {
+        val clamped = newCount.coerceIn(1, MAX_COLUMN_COUNT)
+        val current = if (allMedia) config.mediaColumnCnt else config.dirColumnCnt
+        if (current == clamped) return
+        if (allMedia) {
+            config.mediaColumnCnt = clamped
+            mStoredMediaColumnCnt = clamped
+        } else {
+            config.dirColumnCnt = clamped
+            mStoredDirColumnCnt = clamped
         }
         columnCountChanged()
     }

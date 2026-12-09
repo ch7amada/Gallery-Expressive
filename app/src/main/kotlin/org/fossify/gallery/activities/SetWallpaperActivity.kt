@@ -6,9 +6,11 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,8 +18,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -25,14 +29,21 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.scale
@@ -87,61 +98,96 @@ class SetWallpaperActivity : BaseCropActivity() {
         handleImage(intent)
     }
 
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     private fun WallpaperContent() {
+        val colors = MaterialTheme.colorScheme
         Column(
             Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+                .background(colors.surface)
+                .statusBarsPadding(),
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { finish() }) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.cancel), tint = MaterialTheme.colorScheme.onSurface)
+                    Icon(
+                        Icons.Rounded.ArrowBack,
+                        contentDescription = stringResource(org.fossify.commons.R.string.cancel),
+                        tint = colors.onSurface,
+                    )
                 }
-                Spacer(Modifier.weight(1f))
-                Button(onClick = { confirmWallpaper() }, shape = RoundedCornerShape(18.dp)) {
-                    Icon(Icons.Rounded.Check, contentDescription = null)
+                Text(
+                    text = getString(R.string.set_as_wallpaper),
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                    color = colors.onSurface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
+                )
+                Button(
+                    onClick = { confirmWallpaper() },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                ) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(getString(org.fossify.commons.R.string.save))
                 }
             }
 
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 10.dp),
-                factory = { cropView },
-            )
-
-            Row(
-                Modifier
+            Box(
+                modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .weight(1f)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(ComposeColor.Black),
             ) {
-                FilledTonalButton(
-                    onClick = { changeAspectRatio() },
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.height(52.dp).weight(1f),
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { cropView },
+                )
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = colors.surfaceContainerLow,
+                tonalElevation = 2.dp,
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.AspectRatio, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(getString(R.string.keep_aspect_ratio))
-                }
-                FilledTonalButton(
-                    onClick = { cropView.rotateImage(90) },
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.height(52.dp).weight(1f),
-                ) {
-                    Icon(Icons.Rounded.RotateRight, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(getString(R.string.rotate))
+                    FilledTonalButton(
+                        onClick = { changeAspectRatio() },
+                        shape = CircleShape,
+                        modifier = Modifier.height(50.dp).weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.AspectRatio, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(getString(R.string.keep_aspect_ratio))
+                    }
+                    FilledTonalButton(
+                        onClick = { cropView.rotateImage(90) },
+                        shape = CircleShape,
+                        modifier = Modifier.height(50.dp).weight(1f),
+                    ) {
+                        Icon(Icons.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(getString(R.string.rotate))
+                    }
                 }
             }
-            Box(Modifier.height(4.dp))
         }
     }
 

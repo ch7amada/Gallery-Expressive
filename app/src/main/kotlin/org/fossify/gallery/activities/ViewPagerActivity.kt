@@ -28,6 +28,12 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.core.graphics.drawable.toDrawable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,6 +53,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,9 +66,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.exifinterface.media.ExifInterface
@@ -326,56 +335,81 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     private fun ViewerChrome() {
         val revision = viewerRevision
         val medium = getCurrentMedium()
-        if (!chromeVisible) {
-            return
-        }
+        val motion = MaterialTheme.motionScheme
         Box(Modifier.fillMaxSize()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(start = 8.dp, end = 8.dp, top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            AnimatedVisibility(
+                visible = chromeVisible,
+                modifier = Modifier.align(Alignment.TopCenter),
+                enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.fastSpatialSpec()) { -it / 2 },
+                exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { -it / 2 },
             ) {
-                IconButton(onClick = { finish() }) {
-                    Icon(
-                        Icons.Rounded.ArrowBack,
-                        contentDescription = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.cancel),
-                        tint = ComposeColor.White,
-                    )
-                }
-                Text(
-                    text = viewerTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = ComposeColor.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (medium?.isImage() == true) {
-                    IconButton(onClick = { rotateImage(90) }) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    ComposeColor.Black.copy(alpha = 0.72f),
+                                    ComposeColor.Black.copy(alpha = 0.36f),
+                                    ComposeColor.Transparent,
+                                )
+                            )
+                        )
+                        .statusBarsPadding()
+                        .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { finish() }) {
                         Icon(
-                            Icons.Rounded.RotateRight,
-                            contentDescription = getString(R.string.rotate),
+                            Icons.Rounded.ArrowBack,
+                            contentDescription = stringResource(org.fossify.commons.R.string.back),
                             tint = ComposeColor.White,
                         )
                     }
+                    Text(
+                        text = viewerTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ComposeColor.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (medium?.isImage() == true) {
+                        IconButton(onClick = { rotateImage(90) }) {
+                            Icon(
+                                Icons.Rounded.RotateRight,
+                                contentDescription = getString(R.string.rotate),
+                                tint = ComposeColor.White,
+                            )
+                        }
+                    }
+                    ViewerOverflowMenu(medium)
                 }
-                ViewerOverflowMenu(medium)
             }
             val bottomActions = if (config.bottomActions) config.visibleBottomActions else 0
-            Box(
-                Modifier
+            AnimatedVisibility(
+                visible = chromeVisible && bottomActions != 0,
+                modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 14.dp),
+                enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.fastSpatialSpec()) { it / 2 },
+                exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { it / 2 },
             ) {
-                HorizontalFloatingToolbar(expanded = true) {
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+                ) {
                     if (medium?.getIsInRecycleBin() == false && bottomActions and BOTTOM_ACTION_TOGGLE_FAVORITE != 0) {
                         IconButton(onClick = { toggleFavorite(); viewerRevision++ }) {
                             Icon(
-                                if (medium.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                imageVector = if (medium.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                                 contentDescription = getString(R.string.toggle_favorite),
+                                tint = if (medium.isFavorite) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             )
                         }
                     }
@@ -414,7 +448,11 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         var expanded by androidx.compose.runtime.remember { mutableStateOf(false) }
         Box {
             IconButton(onClick = { expanded = true }) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = ComposeColor.White)
+                Icon(
+                    Icons.Rounded.MoreVert,
+                    contentDescription = stringResource(org.fossify.commons.R.string.more_options),
+                    tint = ComposeColor.White,
+                )
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 val actions = viewerMenuActions(medium)

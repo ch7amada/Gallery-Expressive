@@ -186,6 +186,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     private var mStoredTextColor = 0
     private var mStoredPrimaryColor = 0
     private var mStoredThumbnailSpacing = 0
+    private var mStoredMediaColumnCnt = 0
 
 
     private var displayedMedia by mutableStateOf<List<ThumbnailItem>>(emptyList())
@@ -388,6 +389,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                             }
                         },
                         selectionBar = selectionBar,
+                        onColumnCountChange = { updateMediaColumnCount(it) },
                     )
                 }
             },
@@ -460,6 +462,11 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         }
 
         if (mStoredPrimaryColor != getProperPrimaryColor()) {
+            layoutRevision++
+        }
+
+        if (mStoredMediaColumnCnt != config.mediaColumnCnt) {
+            mStoredMediaColumnCnt = config.mediaColumnCnt
             layoutRevision++
         }
 
@@ -577,6 +584,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             mStoredMarkFavoriteItems = markFavoriteItems
             mStoredThumbnailSpacing = thumbnailSpacing
             mStoredRoundedCorners = fileRoundedCorners
+            mStoredMediaColumnCnt = mediaColumnCnt
             mShowAll = mPath.isEmpty()
         }
     }
@@ -919,6 +927,14 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
 
     private fun reduceColumnCount() {
         config.mediaColumnCnt -= 1
+        columnCountChanged()
+    }
+
+    private fun updateMediaColumnCount(newCount: Int) {
+        val clamped = newCount.coerceIn(1, MAX_COLUMN_COUNT)
+        if (config.mediaColumnCnt == clamped) return
+        config.mediaColumnCnt = clamped
+        mStoredMediaColumnCnt = clamped
         columnCountChanged()
     }
 

@@ -31,6 +31,7 @@ import org.fossify.gallery.adapters.MediaAdapter
 import org.fossify.gallery.asynctasks.GetMediaAsynctask
 import org.fossify.gallery.extensions.*
 import org.fossify.gallery.helpers.GridSpacingItemDecoration
+import org.fossify.gallery.helpers.MAX_COLUMN_COUNT
 import org.fossify.gallery.helpers.MediaFetcher
 import org.fossify.gallery.helpers.PATH
 import org.fossify.gallery.helpers.SHOW_ALL
@@ -63,6 +64,7 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
     private var selectedMediaKeys by mutableStateOf<Set<Int>>(emptySet())
     private var searchGeneration = 0
     private var searchScroll: org.fossify.gallery.ui.browse.GridScroll? = null
+    private var mStoredMediaColumnCnt = 0
 
     private val mediaSelectionActions by lazy {
         org.fossify.gallery.adapters.MediaSelectionActions(
@@ -86,6 +88,7 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        mStoredMediaColumnCnt = config.mediaColumnCnt
         setContent {
             GalleryExpressiveTheme {
                 SearchContent()
@@ -188,6 +191,7 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
                         selectionBarBottomPadding = bottomClearance,
                         modifier = modifier,
                         selectionBar = selectionBar,
+                        onColumnCountChange = { updateMediaColumnCount(it) },
                     )
                 }
             },
@@ -205,6 +209,18 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
 
     override fun onResume() {
         super.onResume()
+        if (mStoredMediaColumnCnt != config.mediaColumnCnt) {
+            mStoredMediaColumnCnt = config.mediaColumnCnt
+            layoutRevision++
+        }
+    }
+
+    private fun updateMediaColumnCount(newCount: Int) {
+        val clamped = newCount.coerceIn(1, MAX_COLUMN_COUNT)
+        if (config.mediaColumnCnt == clamped) return
+        config.mediaColumnCnt = clamped
+        mStoredMediaColumnCnt = clamped
+        layoutRevision++
     }
 
     override fun onDestroy() {

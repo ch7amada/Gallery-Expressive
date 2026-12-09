@@ -1,6 +1,8 @@
 package org.fossify.gallery.ui.browse
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -84,9 +89,9 @@ fun RootBrowseScreen(
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         // The dock is measured once, so the grid reserves exactly the space it covers.
         val bottomClearance = if (showNavigation && !searchActive) dockHeight else navigationBarBottom
-        // Root screens have no title strip; the grid keeps its first row reachable
-        // beneath the floating actions without moving the scroll viewport down.
-        val rootTopInset = statusBarTop + 64.dp
+        // Reserve clear header space for the expressive title and floating action capsule
+        // while letting the grid scroll edge-to-edge underneath the top gradient scrim.
+        val rootTopInset = statusBarTop + if (short) 66.dp else 76.dp
 
         Column(Modifier.fillMaxSize().imePadding()) {
             if (searchActive) {
@@ -122,18 +127,28 @@ fun RootBrowseScreen(
                         modifier = Modifier.fillMaxSize(),
                         gridContent = gridContent,
                     )
-                    // Only the status bar gets an opaque surface; the grid still scrolls
-                    // behind the action capsule below it.
+                    // Soft top gradient scrim keeps status bar, title, and action capsule legible
+                    // while scrolled photos glide beneath smoothly.
+                    val surfaceColor = MaterialTheme.colorScheme.surface
                     Spacer(
                         Modifier
                             .fillMaxWidth()
-                            .height(statusBarTop)
-                            .background(MaterialTheme.colorScheme.surface)
+                            .height(rootTopInset + 14.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to surfaceColor,
+                                    0.68f to surfaceColor.copy(alpha = 0.92f),
+                                    1f to Color.Transparent,
+                                )
+                            )
                             .align(Alignment.TopCenter),
                     )
-                    RootTopActions(
+                    RootFloatingHeader(
+                        title = title,
+                        countLabel = countLabel,
                         actions = actions,
-                        modifier = Modifier.align(Alignment.TopEnd),
+                        short = short,
+                        modifier = Modifier.align(Alignment.TopCenter),
                     )
                 }
             } else {
@@ -198,29 +213,66 @@ fun RootBrowseScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RootTopActions(
+private fun RootFloatingHeader(
+    title: String,
+    countLabel: String,
     actions: List<GalleryAction>,
+    short: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val topActions = actions.filterNot { it.icon == Icons.Rounded.Search }
-    if (topActions.isEmpty()) return
-    Surface(
+    val colors = MaterialTheme.colorScheme
+    Row(
         modifier = modifier
+            .fillMaxWidth()
             .statusBarsPadding()
-            .padding(top = 6.dp, end = 12.dp),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        tonalElevation = 3.dp,
-        shadowElevation = 4.dp,
+            .padding(start = 20.dp, end = 12.dp, top = if (short) 4.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        GalleryTopActions(
-            actions = topActions,
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = if (short) {
+                    MaterialTheme.typography.headlineSmallEmphasized
+                } else {
+                    MaterialTheme.typography.headlineMediumEmphasized
+                },
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (countLabel.isNotEmpty()) {
+                Text(
+                    text = countLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (topActions.isNotEmpty()) {
+            Surface(
+                shape = CircleShape,
+                color = colors.surfaceContainerHigh,
+                border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.28f)),
+                tonalElevation = 3.dp,
+                shadowElevation = 4.dp,
+            ) {
+                GalleryTopActions(
+                    actions = topActions,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                )
+            }
+        }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CompactHeader(
     title: String,
@@ -234,7 +286,7 @@ private fun CompactHeader(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = if (onNavigateUp != null) 4.dp else 20.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+            .padding(start = if (onNavigateUp != null) 4.dp else 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onNavigateUp != null) {
@@ -252,9 +304,9 @@ private fun CompactHeader(
             Text(
                 text = title,
                 style = if (short) {
-                    MaterialTheme.typography.headlineMedium
+                    MaterialTheme.typography.headlineSmallEmphasized
                 } else {
-                    MaterialTheme.typography.headlineLarge
+                    MaterialTheme.typography.headlineMediumEmphasized
                 },
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -264,7 +316,7 @@ private fun CompactHeader(
             if (countLabel.isNotEmpty()) {
                 Text(
                     text = countLabel,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -2,6 +2,7 @@ package org.fossify.gallery.dialogs
 
 import android.app.Activity
 import android.view.ViewGroup
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,12 +18,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -69,6 +73,7 @@ fun Activity.showGalleryComposeDialog(content: @Composable (dismiss: () -> Unit)
     root.addView(host, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveDialog(
     onDismissRequest: () -> Unit,
@@ -91,11 +96,13 @@ fun ExpressiveDialog(
     AlertDialog(
         onDismissRequest = onDismissRequest,
         properties = properties,
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = title?.let {
             {
                 Text(
                     text = it,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -128,9 +135,8 @@ fun ExpressiveDialog(
                     Button(
                         onClick = onConfirm,
                         enabled = confirmEnabled,
-                        modifier = Modifier
-                            .heightIn(min = 52.dp)
-                            .alpha(if (confirmEnabled) 1f else 0.6f),
+                        shape = CircleShape,
+                        modifier = Modifier.heightIn(min = 48.dp),
                         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
                     ) {
                         Text(resolvedConfirm, style = MaterialTheme.typography.labelLarge)
@@ -143,9 +149,7 @@ fun ExpressiveDialog(
                 TextButton(
                     onClick = it,
                     enabled = dismissEnabled,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .alpha(if (dismissEnabled) 1f else 0.6f),
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(resolvedDismiss)
                 }
@@ -187,12 +191,16 @@ fun DialogCheckRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (checked) colors.primaryContainer.copy(alpha = 0.55f) else Color.Transparent)
             .heightIn(min = 52.dp)
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
-            .padding(horizontal = 12.dp, vertical = 2.dp),
+            .padding(horizontal = 10.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = checked, onCheckedChange = null)
@@ -200,7 +208,7 @@ fun DialogCheckRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = if (checked) colors.onPrimaryContainer else colors.onSurface,
         )
     }
 }
@@ -211,12 +219,16 @@ fun DialogRadioRow(
     selected: Boolean,
     onSelect: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (selected) colors.primaryContainer.copy(alpha = 0.65f) else Color.Transparent)
             .heightIn(min = 52.dp)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
-            .padding(horizontal = 12.dp, vertical = 2.dp),
+            .padding(horizontal = 10.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
@@ -224,7 +236,7 @@ fun DialogRadioRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = if (selected) colors.onPrimaryContainer else colors.onSurface,
         )
     }
 }

@@ -67,39 +67,48 @@ private val GalleryTypography = Typography().let { base ->
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Bold,
             fontSize = 56.sp,
-            lineHeight = 58.sp,
-            letterSpacing = (-1.2).sp,
+            lineHeight = 60.sp,
+            letterSpacing = (-1.0).sp,
         ),
         displayMedium = base.displayMedium.copy(
             fontFamily = FontFamily.SansSerif,
             fontWeight = FontWeight.Bold,
-            fontSize = 48.sp,
-            lineHeight = 51.sp,
-            letterSpacing = (-0.8).sp,
+            fontSize = 44.sp,
+            lineHeight = 48.sp,
+            letterSpacing = (-0.6).sp,
         ),
         displaySmall = base.displaySmall.copy(
             fontWeight = FontWeight.Bold,
-            fontSize = 38.sp,
+            fontSize = 36.sp,
             lineHeight = 42.sp,
+            letterSpacing = (-0.4).sp,
         ),
         headlineLarge = base.headlineLarge.copy(
             fontWeight = FontWeight.SemiBold,
             fontSize = 32.sp,
-            lineHeight = 36.sp,
+            lineHeight = 38.sp,
+            letterSpacing = (-0.3).sp,
         ),
         headlineMedium = base.headlineMedium.copy(
             fontWeight = FontWeight.SemiBold,
             fontSize = 26.sp,
-            lineHeight = 31.sp,
+            lineHeight = 32.sp,
+            letterSpacing = (-0.2).sp,
+        ),
+        headlineSmall = base.headlineSmall.copy(
+            fontWeight = FontWeight.SemiBold,
         ),
         titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
         labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
     )
 }
 
 private val GalleryShapes = Shapes(
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(20.dp),
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(32.dp),
 )
 

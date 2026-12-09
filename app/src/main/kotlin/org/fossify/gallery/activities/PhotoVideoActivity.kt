@@ -8,6 +8,12 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.text.Html
 import android.view.View
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -27,6 +33,8 @@ import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,9 +48,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toDrawable
@@ -182,74 +192,99 @@ open class PhotoVideoActivity : BaseViewerActivity(), ViewPagerFragment.Fragment
         }
     }
 
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     private fun PhotoVideoChrome() {
         val revision = pvRevision
         val medium = mMedium
         val uri = mUri
         val title = medium?.name ?: uri?.let { getFilenameFromUri(it) } ?: ""
-        if (!pvChromeVisible) {
-            return
-        }
+        val motion = MaterialTheme.motionScheme
         Box(Modifier.fillMaxSize()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(start = 8.dp, end = 8.dp, top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            AnimatedVisibility(
+                visible = pvChromeVisible,
+                modifier = Modifier.align(Alignment.TopCenter),
+                enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.fastSpatialSpec()) { -it / 2 },
+                exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { -it / 2 },
             ) {
-                IconButton(onClick = { finish() }) {
-                    Icon(
-                        Icons.Rounded.ArrowBack,
-                        contentDescription = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.cancel),
-                        tint = ComposeColor.White,
-                    )
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = ComposeColor.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                var menuExpanded by androidx.compose.runtime.remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = ComposeColor.White)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    ComposeColor.Black.copy(alpha = 0.72f),
+                                    ComposeColor.Black.copy(alpha = 0.36f),
+                                    ComposeColor.Transparent,
+                                )
+                            )
+                        )
+                        .statusBarsPadding()
+                        .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { finish() }) {
+                        Icon(
+                            Icons.Rounded.ArrowBack,
+                            contentDescription = stringResource(org.fossify.commons.R.string.back),
+                            tint = ComposeColor.White,
+                        )
                     }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        val actions = ArrayList<Pair<String, () -> Unit>>()
-                        if (medium?.isImage() == true) {
-                            actions.add(getString(org.fossify.commons.R.string.set_as) to { setAs(uri!!.toString()) })
-                            if (uri?.scheme == "file") {
-                                actions.add(getString(org.fossify.commons.R.string.edit) to { openEditor(uri.toString()) })
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ComposeColor.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    var menuExpanded by androidx.compose.runtime.remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                Icons.Rounded.MoreVert,
+                                contentDescription = stringResource(org.fossify.commons.R.string.more_options),
+                                tint = ComposeColor.White,
+                            )
+                        }
+                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            val actions = ArrayList<Pair<String, () -> Unit>>()
+                            if (medium?.isImage() == true) {
+                                actions.add(getString(org.fossify.commons.R.string.set_as) to { setAs(uri!!.toString()) })
+                                if (uri?.scheme == "file") {
+                                    actions.add(getString(org.fossify.commons.R.string.edit) to { openEditor(uri.toString()) })
+                                }
                             }
-                        }
-                        if (uri?.scheme == "file") {
-                            actions.add(getString(org.fossify.commons.R.string.properties) to { showProperties() })
-                        }
-                        actions.add(getString(org.fossify.commons.R.string.share) to { sharePath(uri!!.toString()) })
-                        actions.add(getString(R.string.show_on_map) to { showFileOnMap(uri!!.toString()) })
-                        actions.add(getString(org.fossify.commons.R.string.open_with) to { openPath(uri!!.toString(), true) })
-                        actions.forEach { (label, action) ->
-                            DropdownMenuItem(text = { Text(label) }, onClick = {
-                                menuExpanded = false
-                                action()
-                            })
+                            if (uri?.scheme == "file") {
+                                actions.add(getString(org.fossify.commons.R.string.properties) to { showProperties() })
+                            }
+                            actions.add(getString(org.fossify.commons.R.string.share) to { sharePath(uri!!.toString()) })
+                            actions.add(getString(R.string.show_on_map) to { showFileOnMap(uri!!.toString()) })
+                            actions.add(getString(org.fossify.commons.R.string.open_with) to { openPath(uri!!.toString(), true) })
+                            actions.forEach { (label, action) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                    menuExpanded = false
+                                    action()
+                                })
+                            }
                         }
                     }
                 }
             }
             val visibleBottomActions = if (config.bottomActions) config.visibleBottomActions else 0
-            Box(
-                Modifier
+            AnimatedVisibility(
+                visible = pvChromeVisible && visibleBottomActions != 0,
+                modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 14.dp),
+                enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.fastSpatialSpec()) { it / 2 },
+                exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { it / 2 },
             ) {
-                HorizontalFloatingToolbar(expanded = true) {
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+                ) {
                     if (visibleBottomActions and BOTTOM_ACTION_SHARE != 0) {
                         IconButton(onClick = { uri?.let { sharePath(it.toString()) } }) {
                             Icon(Icons.Rounded.Share, contentDescription = getString(org.fossify.commons.R.string.share))

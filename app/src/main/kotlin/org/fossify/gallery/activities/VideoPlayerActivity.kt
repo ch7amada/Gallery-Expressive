@@ -31,6 +31,13 @@ import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,8 +48,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -55,6 +64,9 @@ import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +81,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -313,22 +327,47 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
         }
     }
 
-    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     private fun VideoContent() {
         val revision = videoRevision
+        val motion = MaterialTheme.motionScheme
+        val colors = MaterialTheme.colorScheme
+        val playPauseCorner by animateDpAsState(
+            targetValue = if (playState) 18.dp else 28.dp,
+            animationSpec = motion.fastSpatialSpec(),
+            label = "video-play-pause-shape",
+        )
         Box(Modifier.fillMaxSize().background(ComposeColor.Black)) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { videoHost })
-            if (videoChromeVisible) {
+            AnimatedVisibility(
+                visible = videoChromeVisible,
+                modifier = Modifier.align(Alignment.TopCenter),
+                enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.fastSpatialSpec()) { -it / 2 },
+                exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { -it / 2 },
+            ) {
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    ComposeColor.Black.copy(alpha = 0.72f),
+                                    ComposeColor.Black.copy(alpha = 0.36f),
+                                    ComposeColor.Transparent,
+                                )
+                            )
+                        )
                         .statusBarsPadding()
-                        .padding(start = 8.dp, end = 8.dp, top = 8.dp),
+                        .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = { finish() }) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(org.fossify.commons.R.string.cancel), tint = ComposeColor.White)
+                        Icon(
+                            Icons.Rounded.ArrowBack,
+                            contentDescription = stringResource(org.fossify.commons.R.string.back),
+                            tint = ComposeColor.White,
+                        )
                     }
                     Text(
                         text = mUri?.let { getFilenameFromUri(it) } ?: "",
@@ -341,7 +380,11 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
                     var menuExpanded by androidx.compose.runtime.remember { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = ComposeColor.White)
+                            Icon(
+                                Icons.Rounded.MoreVert,
+                                contentDescription = stringResource(org.fossify.commons.R.string.more_options),
+                                tint = ComposeColor.White,
+                            )
                         }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             listOf(
@@ -359,22 +402,30 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
                         }
                     }
                 }
+            }
+            AnimatedVisibility(
+                visible = videoChromeVisible,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 14.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 12.dp),
+                enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.fastSpatialSpec()) { it / 2 },
+                exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { it / 2 },
+            ) {
                 Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 12.dp)
-                        .navigationBarsPadding()
-                        .padding(bottom = 10.dp),
                     shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                    color = colors.surfaceContainerHigh.copy(alpha = 0.96f),
+                    border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.28f)),
                     tonalElevation = 8.dp,
+                    shadowElevation = 6.dp,
                 ) {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = positionState.getFormattedDuration(),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = colors.onSurfaceVariant,
                             )
                             Slider(
                                 value = if (durationState > 0) positionState.toFloat() / durationState else 0f,
@@ -386,45 +437,66 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
                                     mIsDragged = false
                                     setPosition(positionState)
                                 },
-                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                             )
                             Text(
                                 text = durationState.getFormattedDuration(),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = colors.onSurfaceVariant,
                             )
                         }
                         Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
+                            Modifier.fillMaxWidth().padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (intent.getBooleanExtra(SHOW_PREV_ITEM, false)) {
-                                IconButton(onClick = { handlePrevFile() }) {
-                                    Icon(Icons.Rounded.SkipPrevious, contentDescription = getString(org.fossify.commons.R.string.previous))
+                                FilledTonalIconButton(onClick = { handlePrevFile() }) {
+                                    Icon(
+                                        Icons.Rounded.SkipPrevious,
+                                        contentDescription = getString(org.fossify.commons.R.string.previous),
+                                    )
                                 }
                             }
-                            IconButton(onClick = { togglePlayPause(); videoRevision++ }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            FilledIconButton(
+                                onClick = { togglePlayPause(); videoRevision++ },
+                                modifier = Modifier.size(56.dp),
+                                shape = RoundedCornerShape(playPauseCorner),
+                            ) {
                                 Icon(
-                                    if (playState) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    imageVector = if (playState) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = getString(if (playState) R.string.pause_video else R.string.play_video),
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(28.dp),
                                 )
                             }
                             if (intent.getBooleanExtra(SHOW_NEXT_ITEM, false)) {
-                                IconButton(onClick = { handleNextFile() }) {
-                                    Icon(Icons.Rounded.SkipNext, contentDescription = getString(org.fossify.commons.R.string.next))
+                                FilledTonalIconButton(onClick = { handleNextFile() }) {
+                                    Icon(
+                                        Icons.Rounded.SkipNext,
+                                        contentDescription = getString(org.fossify.commons.R.string.next),
+                                    )
                                 }
                             }
-                            Spacer(Modifier.width(10.dp))
-                            IconButton(onClick = { showPlaybackSpeedPicker() }) {
-                                Text(speedState, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(Modifier.width(4.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.secondaryContainer,
+                                contentColor = colors.onSecondaryContainer,
+                                onClick = { showPlaybackSpeedPicker() },
+                            ) {
+                                Text(
+                                    text = speedState,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                )
                             }
-                            IconButton(onClick = {
-                                config.muteVideos = !config.muteVideos
-                                updatePlayerMuteState(showToast = true)
-                                videoRevision++
-                            }) {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    config.muteVideos = !config.muteVideos
+                                    updatePlayerMuteState(showToast = true)
+                                    videoRevision++
+                                },
+                            ) {
                                 Icon(
                                     if (mutedState || !mHasAudio) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
                                     contentDescription = getString(org.fossify.commons.R.string.no_sound),
