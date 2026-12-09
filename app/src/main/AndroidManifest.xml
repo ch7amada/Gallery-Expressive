@@ -182,6 +182,12 @@
             android:theme="@style/TranslucentTheme" />
 
         <activity
+            android:name=".immich.ui.ImmichViewerActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize"
+            android:exported="false"
+            android:theme="@style/TranslucentTheme" />
+
+        <activity
             android:name=".activities.IncludedFoldersActivity"
             android:configChanges="orientation"
             android:exported="false"

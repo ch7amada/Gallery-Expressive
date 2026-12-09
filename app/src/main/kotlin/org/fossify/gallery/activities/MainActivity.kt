@@ -199,6 +199,7 @@ import org.fossify.gallery.immich.ImmichConnectionState
 import org.fossify.gallery.immich.ImmichRepository
 import org.fossify.gallery.immich.ui.ImmichBrowseGrid
 import org.fossify.gallery.immich.ui.ImmichLoginDialog
+import org.fossify.gallery.immich.ui.ImmichViewerActivity
 import org.fossify.gallery.interfaces.DirectoryOperationsListener
 import org.fossify.gallery.jobs.NewPhotoFetcher
 import org.fossify.gallery.models.Directory
@@ -900,6 +901,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
     private fun openImmichAsset(asset: ImmichAsset) {
         hideKeyboard()
         if (asset.id.isBlank()) return
+        startActivity(ImmichViewerActivity.createIntent(this, asset.id))
     }
 
     private fun switchRoot(destination: RootDestination) {
