@@ -318,6 +318,59 @@
     <string name="faq_17_text">That stopped working due to the system changes that came with Android 11 too, the app cannot browse real folders anymore, it relies on the so called MediaStore at fetching data.</string>
     <string name="faq_18_title">Why do I see ads during video playback?</string>
     <string name="faq_18_text">Our apps have no ads whatsoever. If you see them during video playback, you must be using some other apps video player. Try finding your default video player in the device settings, then do a \"Clear defaults\" on it. The next time you invoke some video intent you will see an app picker prompt, where you can select what app you want to use.</string>
+    <!-- Immich -->
+    <string name="immich">Immich</string>
+    <string name="immich_server">Immich server</string>
+    <string name="immich_not_connected">Not connected</string>
+    <string name="immich_connect_title">Connect to Immich</string>
+    <string name="immich_connect_subtitle">Sign in with your self-hosted Immich server URL and account credentials.</string>
+    <string name="immich_server_url">Server URL</string>
+    <string name="immich_server_url_placeholder">https://photos.example.com</string>
+    <string name="immich_email">Email</string>
+    <string name="immich_password">Password</string>
+    <string name="immich_show_password">Show password</string>
+    <string name="immich_hide_password">Hide password</string>
+    <string name="immich_sign_in">Sign in</string>
+    <string name="immich_signing_in">Signing in…</string>
+    <string name="immich_sign_out">Sign out</string>
+    <string name="immich_sign_out_title">Sign out of Immich?</string>
+    <string name="immich_sign_out_message">Your local photos and videos will remain untouched. You can sign in again at any time.</string>
+    <string name="immich_signed_in">Connected to Immich</string>
+    <string name="immich_signed_out">Signed out of Immich</string>
+    <string name="immich_error_invalid_url">Enter a valid server URL (e.g. https://photos.example.com)</string>
+    <string name="immich_error_email_required">Enter your email address</string>
+    <string name="immich_error_password_required">Enter your password</string>
+    <string name="immich_session_expired_title">Session expired</string>
+    <string name="immich_session_expired_body">Sign in again to continue browsing your Immich library.</string>
+    <string name="immich_empty_title">No Immich media yet</string>
+    <string name="immich_empty_body">Photos and videos from your Immich server will appear here.</string>
+    <string name="immich_search_empty_title">No matching Immich media</string>
+    <string name="immich_search_empty_body">Try a different filename or clear your search.</string>
+    <string name="immich_load_error_title">Couldn\'t reach Immich</string>
+    <string name="immich_retry">Retry</string>
+    <string name="immich_search_hint">Search Immich files</string>
+    <string name="immich_save_to_device">Save to device</string>
+    <string name="immich_saved_to_device">Saved to device</string>
+    <string name="immich_saving">Saving…</string>
+    <string name="immich_preparing_share">Preparing to share…</string>
+    <string name="immich_details_title">Details</string>
+    <string name="immich_details_taken">Date taken</string>
+    <string name="immich_details_filename">File name</string>
+    <string name="immich_details_resolution">Resolution</string>
+    <string name="immich_details_size">File size</string>
+    <string name="immich_details_camera">Camera</string>
+    <string name="immich_details_lens">Lens</string>
+    <string name="immich_details_exposure">Exposure</string>
+    <string name="immich_details_location">Location</string>
+    <string name="immich_details_duration">Duration</string>
+    <string name="immich_video_play">Play video</string>
+    <string name="immich_video_pause">Pause video</string>
+    <string name="immich_video_mute">Mute</string>
+    <string name="immich_video_unmute">Unmute</string>
+    <string name="immich_load_original">Load full quality</string>
+    <string name="immich_original_loaded">Full quality</string>
+    <string name="immich_date_unknown">Unknown date</string>
+
     <!--
         Haven't found some strings? There's more at
         https://github.com/FossifyOrg/Commons/tree/master/commons/src/main/res

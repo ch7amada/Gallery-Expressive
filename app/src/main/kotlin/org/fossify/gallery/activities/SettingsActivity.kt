@@ -69,9 +69,12 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,8 +89,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.launch
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.fossify.commons.dialogs.*
 import org.fossify.commons.extensions.*
 import org.fossify.commons.helpers.*
@@ -96,6 +103,11 @@ import org.fossify.gallery.R
 import org.fossify.gallery.dialogs.*
 import org.fossify.gallery.extensions.*
 import org.fossify.gallery.helpers.*
+import org.fossify.gallery.immich.ImmichAccount
+import org.fossify.gallery.immich.ImmichConnectionState
+import org.fossify.gallery.immich.ImmichRepository
+import org.fossify.gallery.immich.ui.ImmichLoginDialog
+import org.fossify.gallery.immich.ui.ImmichSignOutDialog
 import org.fossify.gallery.models.AlbumCover
 import org.fossify.gallery.ui.ExpressiveSwitch
 import org.fossify.gallery.ui.connectedSegmentedShape
@@ -184,6 +196,10 @@ class SettingsActivity : SimpleActivity() {
     private fun SettingsContent() {
         val revisionValue = revision
         val context = LocalContext.current
+        val immichRepository = remember(applicationContext) { ImmichRepository.getInstance(applicationContext) }
+        val immichState by immichRepository.connectionState.collectAsState()
+        var showImmichLogin by rememberSaveable { mutableStateOf(false) }
+        var showImmichSignOut by rememberSaveable { mutableStateOf(false) }
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
         Scaffold(
             modifier = Modifier
@@ -213,7 +229,12 @@ class SettingsActivity : SimpleActivity() {
                         onSelectTheme = { context.config.themeMode = it },
                         onSelectPalette = { context.config.colorPalette = it },
                     )
-                    settingsGroups().forEach { group ->
+                    val immichGroup = immichSettingsGroup(
+                        connectionState = immichState,
+                        onOpenLogin = { showImmichLogin = true },
+                        onOpenSignOut = { showImmichSignOut = true },
+                    )
+                    (listOf(immichGroup) + settingsGroups()).forEach { group ->
                         val items = group.items.filter { it.visible() }
                         if (items.isNotEmpty()) {
                             SettingsSection(group.title(), items)
@@ -221,6 +242,41 @@ class SettingsActivity : SimpleActivity() {
                     }
                     Spacer(Modifier.height(32.dp))
                 }
+            }
+        }
+
+        if (showImmichLogin) {
+            val currentAccount = (immichState as? ImmichConnectionState.Connected)?.account
+            ImmichLoginDialog(
+                initialServerUrl = currentAccount?.serverUrl.orEmpty(),
+                initialEmail = currentAccount?.userEmail.orEmpty(),
+                onDismiss = { showImmichLogin = false },
+                onLogin = { serverUrl, email, password ->
+                    immichRepository.login(serverUrl, email, password)
+                },
+                onSuccess = {
+                    showImmichLogin = false
+                    toast(R.string.immich_signed_in)
+                },
+            )
+        }
+
+        if (showImmichSignOut) {
+            val currentAccount = (immichState as? ImmichConnectionState.Connected)?.account
+            if (currentAccount != null) {
+                ImmichSignOutDialog(
+                    accountSummary = immichAccountSummary(currentAccount),
+                    onDismiss = { showImmichSignOut = false },
+                    onConfirm = {
+                        showImmichSignOut = false
+                        lifecycleScope.launch {
+                            immichRepository.logout()
+                            toast(R.string.immich_signed_out)
+                        }
+                    },
+                )
+            } else {
+                showImmichSignOut = false
             }
         }
     }
@@ -523,6 +579,43 @@ class SettingsActivity : SimpleActivity() {
                 )
             }
         }
+    }
+
+    private fun immichSettingsGroup(
+        connectionState: ImmichConnectionState,
+        onOpenLogin: () -> Unit,
+        onOpenSignOut: () -> Unit,
+    ): SettingsGroup {
+        val items = when (connectionState) {
+            ImmichConnectionState.Disconnected -> listOf(
+                SettingSpec(
+                    title = { getString(R.string.immich_server) },
+                    value = { getString(R.string.immich_not_connected) },
+                    onClick = onOpenLogin,
+                ),
+            )
+            is ImmichConnectionState.Connected -> listOf(
+                SettingSpec(
+                    title = { getString(R.string.immich_server) },
+                    value = { immichAccountSummary(connectionState.account) },
+                    onClick = onOpenLogin,
+                ),
+                SettingSpec(
+                    title = { getString(R.string.immich_sign_out) },
+                    onClick = onOpenSignOut,
+                ),
+            )
+        }
+        return SettingsGroup({ getString(R.string.immich) }, items)
+    }
+
+    private fun immichAccountSummary(account: ImmichAccount): String =
+        "${account.userName.ifBlank { account.userEmail }} · ${hostOf(account.serverUrl)}"
+
+    private fun hostOf(serverUrl: String): String {
+        val parsed = serverUrl.toHttpUrlOrNull() ?: return serverUrl
+        val isDefaultPort = parsed.port == HttpUrl.defaultPort(parsed.scheme)
+        return if (isDefaultPort) parsed.host else "${parsed.host}:${parsed.port}"
     }
 
     private fun settingsGroups(): List<SettingsGroup> = listOf(
