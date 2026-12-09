@@ -45,6 +45,7 @@ import org.fossify.gallery.ui.browse.BrowseSelectionToolbar
 import org.fossify.gallery.ui.browse.MediaBrowseGrid
 import org.fossify.gallery.ui.browse.MediaGridStyle
 import org.fossify.gallery.ui.browse.RootBrowseScreen
+import org.fossify.gallery.ui.browse.RootDestination
 import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 import java.io.File
 
@@ -138,7 +139,7 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
             null
         }
         RootBrowseScreen(
-            allMediaSelected = true,
+            selectedDestination = RootDestination.ALL_MEDIA,
             showNavigation = false,
             onFolders = {},
             onAllMedia = {},

@@ -40,11 +40,13 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -112,6 +114,7 @@ import com.bumptech.glide.Glide
 import kotlinx.coroutines.launch
 import com.bumptech.glide.load.resource.bitmap.CenterCrop
 import com.bumptech.glide.signature.ObjectKey
+import org.fossify.gallery.ui.browse.RootDestination
 import org.fossify.gallery.ui.theme.LocalGalleryPalette
 import java.io.File
 
@@ -279,21 +282,38 @@ fun GallerySearchBar(
 }
 
 /**
- * One inset row: a compact floating Folders / All media capsule and a separate circular
- * Search button, split by a visible 8dp gap. No outer surface wraps the pair, and the
- * bounded row stays centered on wide layouts.
+ * One inset row: a compact floating destination capsule (Folders / All media, plus optional
+ * Immich when connected) and a separate circular Search button, split by a visible gap.
+ * No outer surface wraps the pair, and the bounded row stays centered on wide layouts.
  */
 @Composable
 fun GalleryBottomNavigation(
-    foldersSelected: Boolean,
+    selectedDestination: RootDestination,
     onFolders: () -> Unit,
     onAllMedia: () -> Unit,
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
+    showImmich: Boolean = false,
+    onImmich: () -> Unit = {},
     onSizeChanged: (IntSize) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val config = LocalConfiguration.current
+    val landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val screenWidthDp = config.screenWidthDp
+    val useTopIconPosition = showImmich && screenWidthDp < 440
+    val iconPosition = if (useTopIconPosition) {
+        NavigationItemIconPosition.Top
+    } else {
+        NavigationItemIconPosition.Start
+    }
+    val rowMaxWidth = if (showImmich) 396.dp else 316.dp
+    val pillMaxWidth = if (showImmich) 328.dp else 250.dp
+    val pillHeight = if (useTopIconPosition) 64.dp else 56.dp
+    val foldersSelected = selectedDestination == RootDestination.FOLDERS
+    val allMediaSelected = selectedDestination == RootDestination.ALL_MEDIA
+    val immichSelected = selectedDestination == RootDestination.IMMICH
+
     val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.ime)
         .union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
     Box(
@@ -303,14 +323,14 @@ fun GalleryBottomNavigation(
             .onSizeChanged { onSizeChanged(it) }
             .windowInsetsPadding(bottomInsets)
             .padding(
-                horizontal = if (LocalConfiguration.current.screenWidthDp < 360) 12.dp else 24.dp,
+                horizontal = if (screenWidthDp < 360) 12.dp else 24.dp,
                 vertical = if (landscape) 4.dp else 8.dp,
             ),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier
-                .widthIn(max = 316.dp)
+                .widthIn(max = rowMaxWidth)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -318,8 +338,8 @@ fun GalleryBottomNavigation(
             Surface(
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .widthIn(max = 250.dp)
-                    .height(56.dp),
+                    .widthIn(max = pillMaxWidth)
+                    .height(pillHeight),
                 shape = CircleShape,
                 color = colors.surfaceContainerHigh,
                 border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.28f)),
@@ -329,7 +349,7 @@ fun GalleryBottomNavigation(
                 ShortNavigationBar(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .height(pillHeight)
                         // Clock MainNavigation pattern: do not propagate a full-width minimum
                         // into the items, or only the first destination fits.
                         .wrapContentWidth(),
@@ -364,15 +384,15 @@ fun GalleryBottomNavigation(
                                 autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
                             )
                         },
-                        iconPosition = NavigationItemIconPosition.Start,
+                        iconPosition = iconPosition,
                         colors = navItemColors,
                     )
                     ShortNavigationBarItem(
-                        selected = !foldersSelected,
+                        selected = allMediaSelected,
                         onClick = onAllMedia,
                         icon = {
                             Icon(
-                                imageVector = if (!foldersSelected) {
+                                imageVector = if (allMediaSelected) {
                                     Icons.Rounded.PhotoLibrary
                                 } else {
                                     Icons.Outlined.PhotoLibrary
@@ -389,9 +409,32 @@ fun GalleryBottomNavigation(
                                 autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
                             )
                         },
-                        iconPosition = NavigationItemIconPosition.Start,
+                        iconPosition = iconPosition,
                         colors = navItemColors,
                     )
+                    if (showImmich) {
+                        ShortNavigationBarItem(
+                            selected = immichSelected,
+                            onClick = onImmich,
+                            icon = {
+                                Icon(
+                                    imageVector = if (immichSelected) Icons.Rounded.Cloud else Icons.Outlined.Cloud,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    stringResource(org.fossify.gallery.R.string.immich),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
+                                )
+                            },
+                            iconPosition = iconPosition,
+                            colors = navItemColors,
+                        )
+                    }
                 }
             }
             Surface(

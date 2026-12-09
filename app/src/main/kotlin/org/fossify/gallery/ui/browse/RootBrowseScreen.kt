@@ -56,7 +56,7 @@ import org.fossify.gallery.ui.GalleryTopActions
  */
 @Composable
 fun RootBrowseScreen(
-    allMediaSelected: Boolean,
+    selectedDestination: RootDestination,
     showNavigation: Boolean,
     onFolders: () -> Unit,
     onAllMedia: () -> Unit,
@@ -69,12 +69,14 @@ fun RootBrowseScreen(
     searchHint: String,
     onSearch: () -> Unit,
     actions: List<GalleryAction>,
-    onNavigateUp: (() -> Unit)? = null,
     emptyTitle: String?,
     emptyBody: String?,
     emptyActionLabel: String?,
     onEmptyAction: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    showImmich: Boolean = false,
+    onImmich: () -> Unit = {},
+    onNavigateUp: (() -> Unit)? = null,
     gridContent: @Composable (Modifier, Dp, Dp) -> Unit,
 ) {
     BoxWithConstraints(
@@ -202,10 +204,12 @@ fun RootBrowseScreen(
 
         if (showNavigation && !searchActive) {
             GalleryBottomNavigation(
-                foldersSelected = !allMediaSelected,
+                selectedDestination = selectedDestination,
                 onFolders = onFolders,
                 onAllMedia = onAllMedia,
                 onSearch = { onSearchActiveChange(true) },
+                showImmich = showImmich,
+                onImmich = onImmich,
                 onSizeChanged = { dockHeight = with(density) { it.height.toDp() } },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )

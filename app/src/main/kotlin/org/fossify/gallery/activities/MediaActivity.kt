@@ -149,6 +149,7 @@ import org.fossify.gallery.ui.browse.MediaBrowseGrid
 import org.fossify.gallery.ui.browse.MediaGridStyle
 import org.fossify.gallery.ui.browse.RecentPhotosCarousel
 import org.fossify.gallery.ui.browse.RootBrowseScreen
+import org.fossify.gallery.ui.browse.RootDestination
 import org.fossify.gallery.ui.browse.recentPhotoPreview
 import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 import java.io.File
@@ -315,7 +316,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
         }
 
         RootBrowseScreen(
-            allMediaSelected = mShowAll,
+            selectedDestination = if (mShowAll) RootDestination.ALL_MEDIA else RootDestination.FOLDERS,
             showNavigation = canSwitchRoot && mShowAll && !searchActiveState,
             onFolders = { switchToRoot(folders = true) },
             onAllMedia = { switchToRoot(folders = false) },
