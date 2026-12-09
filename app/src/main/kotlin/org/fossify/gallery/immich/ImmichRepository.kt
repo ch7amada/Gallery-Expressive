@@ -188,6 +188,9 @@ class ImmichRepository internal constructor(
     fun currentAccount(): ImmichAccount? =
         (connectionState.value as? ImmichConnectionState.Connected)?.account
 
+    fun imageUrl(request: ImmichImageRequest): String? =
+        currentAccount()?.let { apiClient.imageUrl(it, request) }
+
     fun videoPlaybackUrl(assetId: String): String? =
         currentAccount()?.let { apiClient.videoPlaybackUrl(it, assetId) }
 

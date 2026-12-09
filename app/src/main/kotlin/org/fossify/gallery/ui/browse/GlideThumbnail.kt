@@ -12,7 +12,6 @@ import android.os.Looper
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -57,6 +56,7 @@ import org.fossify.gallery.helpers.TYPE_IMAGES
 import org.fossify.gallery.helpers.TYPE_RAWS
 import org.fossify.gallery.helpers.TYPE_SVGS
 import org.fossify.gallery.helpers.TYPE_VIDEOS
+import org.fossify.gallery.immich.ImmichImageRequest
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -77,6 +77,14 @@ private class RetainedThumbnailHandle {
         }
         animatable = null
         animatedDrawable = null
+    }
+
+    fun replaceTarget(requestManager: RequestManager, newTarget: CustomTarget<*>?) {
+        val previousTarget = target
+        target = newTarget
+        if (previousTarget != null && previousTarget !== newTarget) {
+            MainHandler.post { requestManager.clear(previousTarget) }
+        }
     }
 
     fun releaseTarget(requestManager: RequestManager) {
@@ -169,12 +177,8 @@ internal fun GlideThumbnail(
                 retained.animatable = resource
                 retained.animatedDrawable = resource
             }
-            val previousTarget = retained.target
-            retained.target = newTarget
+            retained.replaceTarget(requestManager, newTarget)
             drawable = resource
-            if (previousTarget != null && previousTarget !== newTarget) {
-                MainHandler.post { requestManager.clear(previousTarget) }
-            }
         }
 
         loadFailed = false
@@ -303,6 +307,125 @@ internal fun GlideThumbnail(
         }
     }
 
+    ThumbnailCanvasBox(
+        drawable = drawable,
+        loadFailed = loadFailed,
+        cropThumbnails = cropThumbnails,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        animationTickProvider = { animationTick },
+    )
+}
+
+@Composable
+internal fun GlideImmichThumbnail(
+    request: ImmichImageRequest,
+    signatureKey: String,
+    contentDescription: String?,
+    cropThumbnails: Boolean,
+    targetWidthPx: Int,
+    modifier: Modifier = Modifier,
+    targetHeightPx: Int = targetWidthPx,
+) {
+    val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
+    val requestManager = remember(appContext) { Glide.with(appContext) }
+    val widthPx = targetWidthPx.coerceAtLeast(MIN_THUMBNAIL_PX)
+    val heightPx = targetHeightPx.coerceAtLeast(MIN_THUMBNAIL_PX)
+
+    var drawable by remember { mutableStateOf<Drawable?>(null) }
+    var loadFailed by remember { mutableStateOf(false) }
+    val retained = remember { RetainedThumbnailHandle() }
+
+    DisposableEffect(request, signatureKey, cropThumbnails) {
+        onDispose {
+            retained.stopAnimation()
+            drawable = null
+            loadFailed = false
+            retained.releaseTarget(requestManager)
+        }
+    }
+
+    DisposableEffect(request, signatureKey, cropThumbnails, widthPx, heightPx) {
+        if (request.assetId.isBlank()) {
+            retained.stopAnimation()
+            drawable = null
+            loadFailed = false
+            retained.releaseTarget(requestManager)
+            return@DisposableEffect onDispose {}
+        }
+
+        var active = true
+        var deliveredResource = false
+        val objectKey = ObjectKey(signatureKey)
+        loadFailed = false
+
+        val target = object : CustomTarget<Drawable>(widthPx, heightPx) {
+            override fun onResourceReady(
+                resource: Drawable,
+                transition: Transition<in Drawable>?,
+            ) {
+                if (!active) return
+                deliveredResource = true
+                loadFailed = false
+                retained.stopAnimation()
+                retained.replaceTarget(requestManager, this)
+                drawable = resource
+            }
+
+            override fun onLoadCleared(placeholder: Drawable?) {
+                if (retained.target === this) {
+                    retained.stopAnimation()
+                    retained.target = null
+                    drawable = null
+                }
+            }
+
+            override fun onLoadFailed(errorDrawable: Drawable?) {
+                if (!active) return
+                retained.stopAnimation()
+                retained.releaseTarget(requestManager)
+                drawable = null
+                loadFailed = true
+            }
+        }
+
+        loadImmichThumbnailWithGlide(
+            requestManager = requestManager,
+            request = request,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            cropThumbnails = cropThumbnails,
+            signature = objectKey,
+            target = target,
+        )
+
+        onDispose {
+            active = false
+            if (!deliveredResource && retained.target !== target) {
+                requestManager.clear(target)
+            }
+        }
+    }
+
+    ThumbnailCanvasBox(
+        drawable = drawable,
+        loadFailed = loadFailed,
+        cropThumbnails = cropThumbnails,
+        contentDescription = contentDescription,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun ThumbnailCanvasBox(
+    drawable: Drawable?,
+    loadFailed: Boolean,
+    cropThumbnails: Boolean,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    animationTickProvider: () -> Int = { 0 },
+) {
     val semanticsModifier = if (!contentDescription.isNullOrEmpty()) {
         modifier.semantics { this.contentDescription = contentDescription }
     } else {
@@ -316,7 +439,7 @@ internal fun GlideThumbnail(
                 val current = drawable ?: return@drawBehind
                 if (current is Animatable) {
                     // Subscribe draw scope only when an animated GIF/WebP ticks a new frame.
-                    animationTick
+                    animationTickProvider()
                 }
                 val bitmap = (current as? BitmapDrawable)?.bitmap
                 if (bitmap != null && bitmap.isRecycled) return@drawBehind
@@ -340,6 +463,38 @@ internal fun GlideThumbnail(
             )
         }
     }
+}
+
+private fun loadImmichThumbnailWithGlide(
+    requestManager: RequestManager,
+    request: ImmichImageRequest,
+    widthPx: Int,
+    heightPx: Int,
+    cropThumbnails: Boolean,
+    signature: ObjectKey,
+    target: CustomTarget<Drawable>,
+) {
+    val options = RequestOptions()
+        .signature(signature)
+        .override(widthPx, heightPx)
+        .priority(Priority.NORMAL)
+        .diskCacheStrategy(DiskCacheStrategy.DATA)
+        .format(DecodeFormat.PREFER_ARGB_8888)
+        .dontAnimate()
+        .decode(Bitmap::class.java)
+
+    if (cropThumbnails) {
+        options.optionalTransform(CenterCrop())
+    } else {
+        options.optionalTransform(FitCenter())
+    }
+
+    WebpBitmapFactory.sUseSystemDecoder = false // CVE-2023-4863
+    requestManager
+        .load(request)
+        .apply(options)
+        .set(WebpDownsampler.USE_SYSTEM_DECODER, false) // CVE-2023-4863
+        .into(target)
 }
 
 private fun loadThumbnailWithGlide(
