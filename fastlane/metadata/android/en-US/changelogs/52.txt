@@ -1,4 +1,3 @@
-Changed:
-
-• Updated translations
-
+- Adds Material 3 Expressive pinch-to-resize across media, folder, and search grids with spring motion, haptics, and a live column-count pill.
+- Prevents thumbnail flicker when resizing grid density and preserves scroll position across column changes.
+- Refines Material 3 Expressive styling, typography, and motion across browse, viewer, editor, settings, dialogs, and about screens.
