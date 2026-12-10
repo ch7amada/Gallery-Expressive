@@ -1,5 +1,6 @@
 package org.fossify.gallery.ui.browse
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -62,7 +63,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -75,7 +75,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.fossify.commons.extensions.areSystemAnimationsEnabled
 import org.fossify.gallery.helpers.MAX_COLUMN_COUNT
 import kotlin.math.abs
 import kotlin.math.tanh
@@ -381,10 +380,7 @@ internal fun rememberGridPinchResizeState(
 }
 
 @Composable
-internal fun rememberReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember(context) { !context.areSystemAnimationsEnabled }
-}
+internal fun rememberReducedMotion(): Boolean = !ValueAnimator.areAnimatorsEnabled()
 
 /**
  * Intercepts two-finger pinch gestures on the Initial pass without disturbing single-finger

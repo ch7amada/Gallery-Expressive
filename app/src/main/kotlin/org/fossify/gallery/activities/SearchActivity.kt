@@ -170,7 +170,7 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
             emptyBody = null,
             emptyActionLabel = null,
             onEmptyAction = null,
-            gridContent = { modifier, topPadding, bottomClearance ->
+            gridContent = { _, modifier, topPadding, bottomClearance ->
                 revision
                 key(viewType, queryState.isEmpty()) {
                     MediaBrowseGrid(

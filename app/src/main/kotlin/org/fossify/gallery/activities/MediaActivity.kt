@@ -348,7 +348,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             emptyBody = emptyBodyState,
             emptyActionLabel = emptyActionState,
             onEmptyAction = emptyActionCallback,
-            gridContent = { modifier, topPadding, bottomClearance ->
+            gridContent = { _, modifier, topPadding, bottomClearance ->
                 revision
                 key(viewType, searchActiveState, queryState.isEmpty()) {
                     MediaBrowseGrid(

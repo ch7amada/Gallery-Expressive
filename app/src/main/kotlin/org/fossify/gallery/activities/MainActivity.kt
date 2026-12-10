@@ -41,6 +41,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -217,6 +218,7 @@ import org.fossify.gallery.ui.browse.RecentPhotoPreview
 import org.fossify.gallery.ui.browse.RecentPhotosCarousel
 import org.fossify.gallery.ui.browse.RootBrowseScreen
 import org.fossify.gallery.ui.browse.RootDestination
+import org.fossify.gallery.ui.browse.RootEmptyState
 import org.fossify.gallery.ui.browse.recentPhotoPreview
 import org.fossify.gallery.ui.theme.GalleryExpressiveTheme
 import java.io.File
@@ -285,10 +287,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
     private var searchQuery by mutableStateOf("")
     private var isSearchActive by mutableStateOf(false)
     private var refreshState by mutableStateOf(false)
-    private var emptyTitleState by mutableStateOf<String?>(null)
-    private var emptyBodyState by mutableStateOf<String?>(null)
-    private var emptyActionState by mutableStateOf<String?>(null)
-    private var emptyActionCallback: (() -> Unit)? = null
+    private val destinationEmptyStates = mutableStateMapOf<RootDestination, RootEmptyState>()
     private var layoutRevision by mutableIntStateOf(0)
 
     private var selectedMediaKeys by mutableStateOf<Set<Int>>(emptySet())
@@ -450,8 +449,6 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
         val immichConnectionState by immichRepository.connectionState.collectAsState()
         val immichFeedState by immichRepository.feedState.collectAsState()
         val isImmichConnected = immichConnectionState is ImmichConnectionState.Connected
-        val allMedia = rootDestination == RootDestination.ALL_MEDIA
-        val isImmich = rootDestination == RootDestination.IMMICH
         val mediaCount = remember(displayedMedia) { displayedMedia.count { it is Medium } }
 
         LaunchedEffect(immichConnectionState, rootDestination) {
@@ -482,55 +479,69 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             }
         }
 
-        val countLabel = when (rootDestination) {
-            RootDestination.ALL_MEDIA -> resources.getQuantityString(
-                org.fossify.commons.R.plurals.items,
-                mediaCount,
-                mediaCount
-            )
-            RootDestination.IMMICH -> if (immichFeedState.isInitialLoading && immichFeedState.items.isEmpty()) {
-                ""
-            } else {
-                val count = immichFeedState.totalCount ?: immichFeedState.items.size
-                resources.getQuantityString(org.fossify.commons.R.plurals.items, count, count)
+        val countLabelFor: (RootDestination) -> String = { destination ->
+            when (destination) {
+                RootDestination.ALL_MEDIA -> resources.getQuantityString(
+                    org.fossify.commons.R.plurals.items,
+                    mediaCount,
+                    mediaCount,
+                )
+                RootDestination.IMMICH -> if (immichFeedState.isInitialLoading && immichFeedState.items.isEmpty()) {
+                    ""
+                } else {
+                    val count = immichFeedState.totalCount ?: immichFeedState.items.size
+                    resources.getQuantityString(org.fossify.commons.R.plurals.items, count, count)
+                }
+                RootDestination.FOLDERS -> resources.getQuantityString(
+                    org.fossify.commons.R.plurals.items,
+                    displayedDirs.size,
+                    displayedDirs.size,
+                )
             }
-            RootDestination.FOLDERS -> resources.getQuantityString(
-                org.fossify.commons.R.plurals.items,
-                displayedDirs.size,
-                displayedDirs.size
-            )
         }
+        val titleFor: (RootDestination) -> String = { destination ->
+            when (destination) {
+                RootDestination.ALL_MEDIA -> getString(R.string.browse_media_all)
+                RootDestination.IMMICH -> getString(R.string.immich)
+                RootDestination.FOLDERS -> getString(R.string.browse_heading)
+            }
+        }
+        val countLabel = countLabelFor(rootDestination)
+        val title = titleFor(rootDestination)
+        val actionsFor: (RootDestination) -> List<GalleryAction> = { destination ->
+            when (destination) {
+                RootDestination.ALL_MEDIA -> mediaRootActions()
+                RootDestination.IMMICH -> immichRootActions()
+                RootDestination.FOLDERS -> folderRootActions()
+            }
+        }
+        val actions = actionsFor(rootDestination)
 
-        val title = when (rootDestination) {
-            RootDestination.ALL_MEDIA -> getString(R.string.browse_media_all)
-            RootDestination.IMMICH -> getString(R.string.immich)
-            RootDestination.FOLDERS -> getString(R.string.browse_heading)
-        }
-        val actions = when (rootDestination) {
-            RootDestination.ALL_MEDIA -> mediaRootActions()
-            RootDestination.IMMICH -> immichRootActions()
-            RootDestination.FOLDERS -> folderRootActions()
-        }
+        val mediaViewType = config.getFolderViewType(SHOW_ALL)
+        val mediaIsListView = mediaViewType == VIEW_TYPE_LIST
+        val mediaHorizontal = config.scrollHorizontally && mediaViewType == VIEW_TYPE_GRID
+        val mediaColumnCount = if (mediaIsListView) 1 else config.mediaColumnCnt
 
-        val viewType = if (allMedia) config.getFolderViewType(SHOW_ALL) else config.viewTypeFolders
-        val isListView = viewType == VIEW_TYPE_LIST
-        val horizontal = config.scrollHorizontally && viewType == VIEW_TYPE_GRID
-        val columnCount = if (isListView) 1 else if (allMedia) config.mediaColumnCnt else config.dirColumnCnt
+        val folderViewType = config.viewTypeFolders
+        val folderIsListView = folderViewType == VIEW_TYPE_LIST
+        val folderHorizontal = config.scrollHorizontally && folderViewType == VIEW_TYPE_GRID
+        val folderColumnCount = if (folderIsListView) 1 else config.dirColumnCnt
+
         val renderMedia = displayedMedia
         val sourceDirs = if (directoryReordering && reorderDirs.isNotEmpty()) reorderDirs else displayedDirs
         val renderDirs = sourceDirs
-        val recentPreview = remember(displayedMedia, allMedia, isSearchActive, searchQuery, horizontal) {
-            if (allMedia && !isSearchActive && searchQuery.isEmpty() && !horizontal) {
+        val recentPreview = remember(displayedMedia, isSearchActive, searchQuery, mediaHorizontal) {
+            if (!isSearchActive && searchQuery.isEmpty() && !mediaHorizontal) {
                 recentPhotoPreview(displayedMedia)
             } else {
                 null
             }
         }
 
-        val mediaStyle = remember(isListView, horizontal, revision) {
+        val mediaStyle = remember(mediaIsListView, mediaHorizontal, revision) {
             MediaGridStyle(
-                list = isListView,
-                horizontal = horizontal,
+                list = mediaIsListView,
+                horizontal = mediaHorizontal,
                 displayFilenames = config.displayFileNames,
                 showFileTypes = config.showThumbnailFileTypes,
                 showVideoDuration = config.showThumbnailVideoDuration,
@@ -542,10 +553,10 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                 spacingPx = config.thumbnailSpacing,
             )
         }
-        val folderStyle = remember(isListView, horizontal, sourceDirs, revision) {
+        val folderStyle = remember(folderIsListView, folderHorizontal, sourceDirs, revision) {
             FolderGridStyle(
-                list = isListView,
-                horizontal = horizontal,
+                list = folderIsListView,
+                horizontal = folderHorizontal,
                 roundedCorners = config.folderStyle != org.fossify.gallery.helpers.FOLDER_STYLE_SQUARE,
                 showMediaCount = config.showFolderMediaCount,
                 limitFolderTitle = config.limitFolderTitle,
@@ -627,28 +638,42 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             },
             onSearch = { hideKeyboard() },
             actions = actions,
-            emptyTitle = if (isImmich) null else emptyTitleState,
-            emptyBody = if (isImmich) null else emptyBodyState,
-            emptyActionLabel = if (isImmich) null else emptyActionState,
-            onEmptyAction = if (isImmich) null else emptyActionCallback,
-            gridContent = { modifier, topPadding, bottomClearance ->
+            emptyTitle = null,
+            emptyBody = null,
+            emptyActionLabel = null,
+            onEmptyAction = null,
+            pagerSwipeEnabled = selectedMediaKeys.isEmpty() && selectedDirKeys.isEmpty() &&
+                !(rootDestination == RootDestination.ALL_MEDIA && mediaHorizontal) &&
+                !(rootDestination == RootDestination.FOLDERS && folderHorizontal),
+            onDestinationPreview = { ensureDestinationLoaded(it) },
+            destinationTitle = titleFor,
+            destinationCountLabel = countLabelFor,
+            destinationActions = actionsFor,
+            destinationEmptyState = { destination ->
+                if (destination == RootDestination.IMMICH) null else destinationEmptyStates[destination]
+            },
+            gridContent = { destination, modifier, topPadding, bottomClearance ->
                 revision
-                key(rootDestination, viewType, isSearchActive, directoryReordering) {
-                    when (rootDestination) {
-                        RootDestination.ALL_MEDIA -> MediaBrowseGrid(
+                when (destination) {
+                    RootDestination.ALL_MEDIA -> key(mediaViewType, isSearchActive) {
+                        MediaBrowseGrid(
                             items = renderMedia,
                             style = mediaStyle,
-                            columnCount = columnCount,
+                            columnCount = mediaColumnCount,
                             selectedKeys = selectedMediaKeys,
-                            initialScroll = if (isSearchActive) rootSearchScroll else folderScroll[rootDestination],
+                            initialScroll = if (isSearchActive) rootSearchScroll else folderScroll[destination],
                             onScrollChanged = {
-                                if (isSearchActive) rootSearchScroll = it else folderScroll[rootDestination] = it
+                                if (isSearchActive) rootSearchScroll = it else folderScroll[destination] = it
                             },
                             onItemClick = { medium ->
-                                if (selectedMediaKeys.isEmpty()) openRootMedia(medium.path) else toggleMediaSelection(medium)
+                                if (selectedMediaKeys.isEmpty()) {
+                                    openRootMedia(medium.path)
+                                } else {
+                                    toggleMediaSelection(medium)
+                                }
                             },
                             onItemLongClick = { toggleMediaSelection(it) },
-                            isRefreshing = refreshState,
+                            isRefreshing = refreshState && rootDestination == RootDestination.ALL_MEDIA,
                             pullToRefresh = config.enablePullToRefresh,
                             onRefresh = {
                                 refreshState = true
@@ -665,7 +690,11 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                                         style = mediaStyle,
                                         selectedKeys = selectedMediaKeys,
                                         onItemClick = { medium ->
-                                            if (selectedMediaKeys.isEmpty()) openRootMedia(medium.path) else toggleMediaSelection(medium)
+                                            if (selectedMediaKeys.isEmpty()) {
+                                                openRootMedia(medium.path)
+                                            } else {
+                                                toggleMediaSelection(medium)
+                                            }
                                         },
                                         onItemLongClick = { toggleMediaSelection(it) },
                                     )
@@ -674,8 +703,10 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                             selectionBar = mediaSelectionBar,
                             onColumnCountChange = { updateColumnCount(allMedia = true, newCount = it) },
                         )
+                    }
 
-                        RootDestination.IMMICH -> ImmichBrowseGrid(
+                    RootDestination.IMMICH -> key(isSearchActive) {
+                        ImmichBrowseGrid(
                             feedState = immichFeedState,
                             columnCount = config.mediaColumnCnt,
                             cropThumbnails = config.cropThumbnails,
@@ -686,9 +717,9 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                             pullToRefresh = config.enablePullToRefresh,
                             topPadding = topPadding,
                             bottomPadding = bottomClearance + 12.dp,
-                            initialScroll = if (isSearchActive) rootSearchScroll else folderScroll[rootDestination],
+                            initialScroll = if (isSearchActive) rootSearchScroll else folderScroll[destination],
                             onScrollChanged = {
-                                if (isSearchActive) rootSearchScroll = it else folderScroll[rootDestination] = it
+                                if (isSearchActive) rootSearchScroll = it else folderScroll[destination] = it
                             },
                             onRefresh = {
                                 lifecycleScope.launch { immichRepository.refresh() }
@@ -701,25 +732,31 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                             onColumnCountChange = { updateColumnCount(allMedia = true, newCount = it) },
                             modifier = modifier,
                         )
+                    }
 
-                        RootDestination.FOLDERS -> FolderBrowseGrid(
+                    RootDestination.FOLDERS -> key(folderViewType, isSearchActive, directoryReordering) {
+                        FolderBrowseGrid(
                             directories = renderDirs,
                             style = folderStyle,
-                            columnCount = columnCount,
+                            columnCount = folderColumnCount,
                             selectedKeys = selectedDirKeys,
                             reordering = directoryReordering,
-                            initialScroll = if (isSearchActive) rootSearchScroll else folderScroll[rootDestination],
+                            initialScroll = if (isSearchActive) rootSearchScroll else folderScroll[destination],
                             onScrollChanged = {
-                                if (isSearchActive) rootSearchScroll = it else folderScroll[rootDestination] = it
+                                if (isSearchActive) rootSearchScroll = it else folderScroll[destination] = it
                             },
                             onItemClick = { directory ->
                                 if (directoryReordering) return@FolderBrowseGrid
-                                if (selectedDirKeys.isEmpty()) folderClicked(directory) else toggleDirectorySelection(directory)
+                                if (selectedDirKeys.isEmpty()) {
+                                    folderClicked(directory)
+                                } else {
+                                    toggleDirectorySelection(directory)
+                                }
                             },
                             onItemLongClick = { toggleDirectorySelection(it) },
                             onMoveUp = { moveFolder(it, -1) },
                             onMoveDown = { moveFolder(it, 1) },
-                            isRefreshing = refreshState,
+                            isRefreshing = refreshState && rootDestination == RootDestination.FOLDERS,
                             pullToRefresh = config.enablePullToRefresh,
                             onRefresh = {
                                 if (!mIsGettingDirs) {
@@ -727,7 +764,13 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                                     getDirectories()
                                 }
                             },
-                            bottomPadding = bottomClearance + if (selectedDirKeys.isNotEmpty() || directoryReordering) 84.dp else 12.dp,
+                            bottomPadding = bottomClearance + if (
+                                selectedDirKeys.isNotEmpty() || directoryReordering
+                            ) {
+                                84.dp
+                            } else {
+                                12.dp
+                            },
                             topPadding = topPadding,
                             selectionBarBottomPadding = bottomClearance,
                             modifier = modifier,
@@ -923,21 +966,43 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
         selectedMediaKeys = emptySet()
         selectedDirKeys = emptySet()
         directoryReordering = false
-        emptyTitleState = null
-        emptyBodyState = null
-        emptyActionState = null
-        emptyActionCallback = null
         layoutRevision++
         when (destination) {
             RootDestination.ALL_MEDIA -> {
-                if (rootMedia.isEmpty()) loadRootAllMedia() else applySearch("")
+                if (rootMedia.isEmpty()) {
+                    setDestinationEmptyState(RootDestination.ALL_MEDIA, null)
+                    loadRootAllMedia()
+                } else {
+                    applySearch("")
+                }
             }
             RootDestination.FOLDERS -> {
-                if (mDirs.isEmpty()) getDirectories() else setupAdapter(mDirs, "")
+                if (mDirs.isEmpty()) {
+                    setDestinationEmptyState(RootDestination.FOLDERS, null)
+                    getDirectories()
+                } else {
+                    setupAdapter(mDirs, "")
+                }
             }
             RootDestination.IMMICH -> {
                 lifecycleScope.launch { immichRepository.ensureLoaded() }
             }
+        }
+    }
+
+    private fun ensureDestinationLoaded(destination: RootDestination) {
+        when (destination) {
+            RootDestination.ALL_MEDIA -> if (rootMedia.isEmpty() && !refreshState) loadRootAllMedia()
+            RootDestination.FOLDERS -> if (mDirs.isEmpty() && !mIsGettingDirs) getDirectories()
+            RootDestination.IMMICH -> lifecycleScope.launch { immichRepository.ensureLoaded() }
+        }
+    }
+
+    private fun setDestinationEmptyState(destination: RootDestination, state: RootEmptyState?) {
+        if (state == null) {
+            destinationEmptyStates.remove(destination)
+        } else {
+            destinationEmptyStates[destination] = state
         }
     }
 
@@ -1051,15 +1116,17 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                 if (generation != searchGeneration) return@runOnUiThread
                 if (allItems.isEmpty() && !refreshState) {
                     val hasActiveFilters = config.allMediaFolderFilterEnabled || config.filterMedia != getDefaultFileFilter()
-                    emptyTitleState = getString(org.fossify.commons.R.string.no_items_found)
-                    emptyBodyState = getString(R.string.no_media_with_filters)
-                    emptyActionState = if (hasActiveFilters) getString(R.string.change_filters) else null
-                    emptyActionCallback = if (hasActiveFilters) ({ showFilterMediaDialog() }) else null
+                    setDestinationEmptyState(
+                        RootDestination.ALL_MEDIA,
+                        RootEmptyState(
+                            title = getString(org.fossify.commons.R.string.no_items_found),
+                            body = getString(R.string.no_media_with_filters),
+                            actionLabel = if (hasActiveFilters) getString(R.string.change_filters) else null,
+                            onAction = if (hasActiveFilters) ({ showFilterMediaDialog() }) else null,
+                        ),
+                    )
                 } else {
-                    emptyTitleState = null
-                    emptyBodyState = null
-                    emptyActionState = null
-                    emptyActionCallback = null
+                    setDestinationEmptyState(RootDestination.ALL_MEDIA, null)
                 }
                 if (displayedMedia !== allItems) {
                     displayedMedia = allItems
@@ -1074,13 +1141,15 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             runOnUiThread {
                 if (generation != searchGeneration) return@runOnUiThread
                 if (filtered.isEmpty() && !refreshState) {
-                    emptyTitleState = getString(org.fossify.commons.R.string.no_items_found)
-                    emptyBodyState = getString(R.string.no_media_with_filters)
-                    emptyActionState = null
-                    emptyActionCallback = null
+                    setDestinationEmptyState(
+                        RootDestination.ALL_MEDIA,
+                        RootEmptyState(
+                            title = getString(org.fossify.commons.R.string.no_items_found),
+                            body = getString(R.string.no_media_with_filters),
+                        ),
+                    )
                 } else {
-                    emptyTitleState = null
-                    emptyBodyState = null
+                    setDestinationEmptyState(RootDestination.ALL_MEDIA, null)
                 }
                 displayedMedia = filtered
             }
@@ -2062,10 +2131,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             if (isPlaceholderVisible) {
                 isPlaceholderVisible = false
                 runOnUiThread {
-                    emptyTitleState = null
-                    emptyBodyState = null
-                    emptyActionState = null
-                    emptyActionCallback = null
+                    setDestinationEmptyState(RootDestination.FOLDERS, null)
                 }
             }
 
@@ -2163,37 +2229,40 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             dirs
         }
         if (visible.isNotEmpty() || !mLoadedInitialPhotos) {
-            emptyTitleState = null
-            emptyBodyState = null
-            emptyActionState = null
-            emptyActionCallback = null
+            setDestinationEmptyState(RootDestination.FOLDERS, null)
             return
         }
 
         if (isSearchActive || searchQuery.isNotEmpty()) {
-            emptyTitleState = getString(org.fossify.commons.R.string.no_items_found)
-            emptyBodyState = null
-            emptyActionState = null
-            emptyActionCallback = null
+            setDestinationEmptyState(
+                RootDestination.FOLDERS,
+                RootEmptyState(title = getString(org.fossify.commons.R.string.no_items_found)),
+            )
         } else if (config.filterMedia == getDefaultFileFilter()) {
             if (isRPlus() && !isExternalStorageManager()) {
-                emptyTitleState = getString(org.fossify.commons.R.string.no_items_found)
-                emptyBodyState = null
-                emptyActionState = null
-                emptyActionCallback = null
+                setDestinationEmptyState(
+                    RootDestination.FOLDERS,
+                    RootEmptyState(title = getString(org.fossify.commons.R.string.no_items_found)),
+                )
             } else {
-                emptyTitleState = getString(R.string.no_media_add_included)
-                emptyBodyState = null
-                emptyActionState = getString(R.string.add_folder)
-                emptyActionCallback = {
-                    showAddIncludedFolderDialog { refreshItems() }
-                }
+                setDestinationEmptyState(
+                    RootDestination.FOLDERS,
+                    RootEmptyState(
+                        title = getString(R.string.no_media_add_included),
+                        actionLabel = getString(R.string.add_folder),
+                        onAction = { showAddIncludedFolderDialog { refreshItems() } },
+                    ),
+                )
             }
         } else {
-            emptyTitleState = getString(R.string.no_media_with_filters)
-            emptyBodyState = null
-            emptyActionState = getString(R.string.change_filters_underlined)
-            emptyActionCallback = { showFilterMediaDialog() }
+            setDestinationEmptyState(
+                RootDestination.FOLDERS,
+                RootEmptyState(
+                    title = getString(R.string.no_media_with_filters),
+                    actionLabel = getString(R.string.change_filters_underlined),
+                    onAction = { showFilterMediaDialog() },
+                ),
+            )
         }
     }
 
