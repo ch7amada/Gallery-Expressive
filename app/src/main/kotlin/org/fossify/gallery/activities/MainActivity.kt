@@ -192,6 +192,7 @@ import org.fossify.gallery.helpers.TYPE_SVGS
 import org.fossify.gallery.helpers.TYPE_VIDEOS
 import org.fossify.gallery.helpers.VIDEO_PLAYER_APP
 import org.fossify.gallery.helpers.VIDEO_PLAYER_SYSTEM
+import org.fossify.gallery.helpers.VIEWER_SEARCH_QUERY
 import org.fossify.gallery.helpers.getDefaultFileFilter
 import org.fossify.gallery.helpers.getPermissionToRequest
 import org.fossify.gallery.helpers.getPermissionsToRequest
@@ -285,6 +286,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
     private var rootMedia by mutableStateOf<List<ThumbnailItem>>(emptyList())
     private var displayedMedia by mutableStateOf<List<ThumbnailItem>>(emptyList())
     private var searchQuery by mutableStateOf("")
+    private var displayedSearchQuery = ""
     private var isSearchActive by mutableStateOf(false)
     private var refreshState by mutableStateOf(false)
     private val destinationEmptyStates = mutableStateMapOf<RootDestination, RootEmptyState>()
@@ -645,6 +647,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             pagerSwipeEnabled = selectedMediaKeys.isEmpty() && selectedDirKeys.isEmpty() &&
                 !(rootDestination == RootDestination.ALL_MEDIA && mediaHorizontal) &&
                 !(rootDestination == RootDestination.FOLDERS && folderHorizontal),
+            selectionActive = selectedMediaKeys.isNotEmpty() || selectedDirKeys.isNotEmpty(),
             onDestinationPreview = { ensureDestinationLoaded(it) },
             destinationTitle = titleFor,
             destinationCountLabel = countLabelFor,
@@ -1034,11 +1037,13 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
     }
 
     private fun openRootInViewPager(path: String) {
-        MediaActivity.mMedia = ArrayList(rootMedia.ifEmpty { displayedMedia })
+        val media = if (displayedSearchQuery.isEmpty()) rootMedia.ifEmpty { displayedMedia } else displayedMedia
+        MediaActivity.mMedia = ArrayList(media)
         Intent(this, ViewPagerActivity::class.java).apply {
             putExtra(SKIP_AUTHENTICATION, shouldSkipAuthentication())
             putExtra(PATH, path)
             putExtra(SHOW_ALL, true)
+            putExtra(VIEWER_SEARCH_QUERY, displayedSearchQuery)
             putExtra(IS_FROM_GALLERY, true)
             startActivity(this)
         }
@@ -1128,6 +1133,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                 } else {
                     setDestinationEmptyState(RootDestination.ALL_MEDIA, null)
                 }
+                displayedSearchQuery = ""
                 if (displayedMedia !== allItems) {
                     displayedMedia = allItems
                 }
@@ -1144,13 +1150,13 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
                     setDestinationEmptyState(
                         RootDestination.ALL_MEDIA,
                         RootEmptyState(
-                            title = getString(org.fossify.commons.R.string.no_items_found),
-                            body = getString(R.string.no_media_with_filters),
+                            title = getString(R.string.no_search_matches, text),
                         ),
                     )
                 } else {
                     setDestinationEmptyState(RootDestination.ALL_MEDIA, null)
                 }
+                displayedSearchQuery = text
                 displayedMedia = filtered
             }
         }
@@ -2233,10 +2239,10 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener, org.fossify.
             return
         }
 
-        if (isSearchActive || searchQuery.isNotEmpty()) {
+        if (searchQuery.isNotEmpty()) {
             setDestinationEmptyState(
                 RootDestination.FOLDERS,
-                RootEmptyState(title = getString(org.fossify.commons.R.string.no_items_found)),
+                RootEmptyState(title = getString(R.string.no_search_matches, searchQuery)),
             )
         } else if (config.filterMedia == getDefaultFileFilter()) {
             if (isRPlus() && !isExternalStorageManager()) {

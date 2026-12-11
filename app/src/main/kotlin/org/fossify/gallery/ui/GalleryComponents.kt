@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
@@ -98,12 +99,14 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -282,9 +285,8 @@ fun GallerySearchBar(
 }
 
 /**
- * One inset row: a compact floating destination capsule (Folders / All media, plus optional
- * Immich when connected) and a separate circular Search button, split by a visible gap.
- * No outer surface wraps the pair, and the bounded row stays centered on wide layouts.
+ * A floating destination capsule and a separate circular Search button.
+ * The dock keeps its size and icon placement when the Immich tab appears or disappears.
  */
 @Composable
 fun GalleryBottomNavigation(
@@ -301,14 +303,14 @@ fun GalleryBottomNavigation(
     val config = LocalConfiguration.current
     val landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
     val screenWidthDp = config.screenWidthDp
-    val useTopIconPosition = showImmich && screenWidthDp < 440
+    val largeText = LocalDensity.current.fontScale >= 1.3f
+    val useTopIconPosition = screenWidthDp < 440 || largeText
+    val labelLines = if (largeText) 2 else 1
     val iconPosition = if (useTopIconPosition) {
         NavigationItemIconPosition.Top
     } else {
         NavigationItemIconPosition.Start
     }
-    val rowMaxWidth = if (showImmich) 396.dp else 316.dp
-    val pillMaxWidth = if (showImmich) 328.dp else 250.dp
     val pillHeight = if (useTopIconPosition) 64.dp else 56.dp
     val foldersSelected = selectedDestination == RootDestination.FOLDERS
     val allMediaSelected = selectedDestination == RootDestination.ALL_MEDIA
@@ -330,7 +332,7 @@ fun GalleryBottomNavigation(
     ) {
         Row(
             modifier = Modifier
-                .widthIn(max = rowMaxWidth)
+                .widthIn(max = 396.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -338,8 +340,8 @@ fun GalleryBottomNavigation(
             Surface(
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .widthIn(max = pillMaxWidth)
-                    .height(pillHeight),
+                    .widthIn(max = 328.dp)
+                    .heightIn(min = pillHeight),
                 shape = CircleShape,
                 color = colors.surfaceContainerHigh,
                 border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.28f)),
@@ -349,7 +351,8 @@ fun GalleryBottomNavigation(
                 ShortNavigationBar(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(pillHeight)
+                        .heightIn(min = pillHeight)
+                        .padding(horizontal = 6.dp)
                         // Clock MainNavigation pattern: do not propagate a full-width minimum
                         // into the items, or only the first destination fits.
                         .wrapContentWidth(),
@@ -379,7 +382,10 @@ fun GalleryBottomNavigation(
                         label = {
                             Text(
                                 stringResource(org.fossify.gallery.R.string.browse_folders),
-                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                softWrap = false,
+                                minLines = labelLines,
+                                maxLines = labelLines,
                                 overflow = TextOverflow.Ellipsis,
                                 autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
                             )
@@ -404,7 +410,9 @@ fun GalleryBottomNavigation(
                         label = {
                             Text(
                                 stringResource(org.fossify.gallery.R.string.browse_all_files),
-                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                minLines = labelLines,
+                                maxLines = labelLines,
                                 overflow = TextOverflow.Ellipsis,
                                 autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
                             )
@@ -426,7 +434,10 @@ fun GalleryBottomNavigation(
                             label = {
                                 Text(
                                     stringResource(org.fossify.gallery.R.string.immich),
-                                    maxLines = 1,
+                                    textAlign = TextAlign.Center,
+                                    softWrap = false,
+                                    minLines = labelLines,
+                                    maxLines = labelLines,
                                     overflow = TextOverflow.Ellipsis,
                                     autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
                                 )
@@ -476,12 +487,13 @@ data class GalleryAction(
 @Composable
 fun GalleryTopActions(
     actions: List<GalleryAction>,
+    visibleActionCount: Int,
     modifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val visible = actions.take(3)
-    val overflow = actions.drop(3)
+    val visible = actions.take(visibleActionCount)
+    val overflow = actions.drop(visibleActionCount)
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,

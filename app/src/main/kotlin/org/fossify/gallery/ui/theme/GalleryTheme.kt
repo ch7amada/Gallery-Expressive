@@ -168,7 +168,7 @@ private fun ColorScheme.withTonalSurface(): ColorScheme =
     copy(surface = lerp(surface, primary, 0.04f))
 
 @Composable
-fun GalleryExpressiveTheme(content: @Composable () -> Unit) {
+fun GalleryExpressiveTheme(darkStatusBar: Boolean = false, content: @Composable () -> Unit) {
     val themeState = rememberGalleryThemeState()
     val scheme = themeState.scheme
     val dark = scheme.surface.luminance() < 0.5f
@@ -176,7 +176,7 @@ fun GalleryExpressiveTheme(content: @Composable () -> Unit) {
     SideEffect {
         val window = (context as? Activity)?.window ?: return@SideEffect
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !dark
+            isAppearanceLightStatusBars = !dark && !darkStatusBar
             isAppearanceLightNavigationBars = !dark
         }
     }

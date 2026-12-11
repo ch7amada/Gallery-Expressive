@@ -25,12 +25,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -81,12 +83,14 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -268,6 +272,10 @@ class EditActivity : BaseCropActivity() {
     private fun EditorContent() {
         val revision = editorRevision
         val colors = MaterialTheme.colorScheme
+        val narrow = LocalConfiguration.current.screenWidthDp < 360
+        val largeText = LocalDensity.current.fontScale >= 1.3f
+        val stackedTools = narrow || largeText
+        val compactSave = narrow && largeText
         Column(
             Modifier
                 .fillMaxSize()
@@ -291,6 +299,8 @@ class EditActivity : BaseCropActivity() {
                     text = getString(R.string.editor),
                     style = MaterialTheme.typography.headlineSmallEmphasized,
                     color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
                         .semantics { heading() },
@@ -326,10 +336,12 @@ class EditActivity : BaseCropActivity() {
                 Button(
                     onClick = { startSaveFlow(overwrite = isCropIntent) },
                     shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                    contentPadding = PaddingValues(horizontal = if (compactSave) 12.dp else 20.dp, vertical = 10.dp),
                 ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    if (!compactSave) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Text(getString(org.fossify.commons.R.string.save))
                 }
             }
@@ -373,6 +385,7 @@ class EditActivity : BaseCropActivity() {
                                 icon = Icons.Rounded.AutoFixHigh,
                                 selected = currPrimaryAction == PRIMARY_ACTION_FILTER,
                                 shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                                stacked = stackedTools,
                                 modifier = Modifier.weight(1f),
                                 onClick = { bottomFilterClicked(); editorRevision++ },
                             )
@@ -381,7 +394,8 @@ class EditActivity : BaseCropActivity() {
                                 icon = Icons.Rounded.CropRotate,
                                 selected = currPrimaryAction == PRIMARY_ACTION_CROP_ROTATE,
                                 shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
-                                modifier = Modifier.weight(1f),
+                                stacked = stackedTools,
+                                modifier = Modifier.weight(if (stackedTools) 2f else 1f),
                                 onClick = { bottomCropRotateClicked(); editorRevision++ },
                             )
                             EditorModeSegment(
@@ -389,6 +403,7 @@ class EditActivity : BaseCropActivity() {
                                 icon = Icons.Rounded.Brush,
                                 selected = currPrimaryAction == PRIMARY_ACTION_DRAW,
                                 shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                                stacked = stackedTools,
                                 modifier = Modifier.weight(1f),
                                 onClick = { bottomDrawClicked(); editorRevision++ },
                             )
@@ -423,24 +438,32 @@ class EditActivity : BaseCropActivity() {
         icon: ImageVector,
         selected: Boolean,
         shapes: androidx.compose.material3.ToggleButtonShapes,
+        stacked: Boolean,
         modifier: Modifier = Modifier,
         onClick: () -> Unit,
     ) {
         FilledTonalToggleButton(
             checked = selected,
             onCheckedChange = { onClick() },
-            modifier = modifier.height(48.dp),
+            modifier = modifier.heightIn(min = 48.dp),
             shapes = shapes,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = if (stacked) 4.dp else 10.dp, vertical = 8.dp),
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(ToggleButtonDefaults.IconSize))
-            Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(ToggleButtonDefaults.IconSpacing, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+                maxItemsInEachRow = if (stacked) 1 else 2,
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(ToggleButtonDefaults.IconSize))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 
@@ -450,12 +473,13 @@ class EditActivity : BaseCropActivity() {
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
+            FlowRow(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 FilledTonalIconButton(
                     onClick = { binding.bottomEditorCropRotateActions.bottomRotate.performClick() },

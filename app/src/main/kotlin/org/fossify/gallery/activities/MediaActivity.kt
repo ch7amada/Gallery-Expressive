@@ -139,6 +139,7 @@ import org.fossify.gallery.helpers.SKIP_AUTHENTICATION
 import org.fossify.gallery.helpers.SLIDESHOW_START_ON_ENTER
 import org.fossify.gallery.helpers.VIDEO_PLAYER_APP
 import org.fossify.gallery.helpers.VIDEO_PLAYER_SYSTEM
+import org.fossify.gallery.helpers.VIEWER_SEARCH_QUERY
 import org.fossify.gallery.helpers.getDefaultFileFilter
 import org.fossify.gallery.interfaces.MediaOperationsListener
 import org.fossify.gallery.models.Medium
@@ -192,6 +193,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
 
     private var displayedMedia by mutableStateOf<List<ThumbnailItem>>(emptyList())
     private var queryState by mutableStateOf("")
+    private var displayedSearchQuery = ""
     private var searchActiveState by mutableStateOf(false)
     private var refreshState by mutableStateOf(false)
     private var loadingState by mutableStateOf(true)
@@ -326,7 +328,6 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             query = queryState,
             onQueryChange = { text ->
                 queryState = text
-                mLastSearchedText = text
                 searchQueryChanged(text)
             },
             searchActive = searchActiveState,
@@ -591,6 +592,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
     }
 
     private fun searchQueryChanged(text: String) {
+        mLastSearchedText = text
         val generation = ++searchGeneration
         if (text.isEmpty()) {
             val allItems = ArrayList(mMedia)
@@ -598,6 +600,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 if (generation != searchGeneration) return@runOnUiThread
                 emptyTitleState = null
                 emptyBodyState = null
+                displayedSearchQuery = ""
                 displayedMedia = allItems
             }
             return
@@ -615,7 +618,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                 runOnUiThread {
                     if (generation != searchGeneration) return@runOnUiThread
                     if (grouped.isEmpty()) {
-                        emptyTitleState = getString(org.fossify.commons.R.string.no_items_found)
+                        emptyTitleState = getString(R.string.no_search_matches, text)
                         emptyBodyState = null
                         emptyActionState = null
                         emptyActionCallback = null
@@ -623,6 +626,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
                         emptyTitleState = null
                         emptyBodyState = null
                     }
+                    displayedSearchQuery = text
                     displayedMedia = grouped
                 }
             } catch (ignored: Exception) {
@@ -654,6 +658,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             return
         }
         if (mLastSearchedText.isEmpty()) {
+            displayedSearchQuery = ""
             displayedMedia = ArrayList(mMedia)
             layoutRevision++
         } else {
@@ -1002,6 +1007,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
             putExtra(SKIP_AUTHENTICATION, shouldSkipAuthentication())
             putExtra(PATH, path)
             putExtra(SHOW_ALL, mShowAll)
+            putExtra(VIEWER_SEARCH_QUERY, displayedSearchQuery)
             putExtra(SHOW_FAVORITES, mPath == FAVORITES)
             putExtra(SHOW_RECYCLE_BIN, mPath == RECYCLE_BIN)
             putExtra(IS_FROM_GALLERY, true)

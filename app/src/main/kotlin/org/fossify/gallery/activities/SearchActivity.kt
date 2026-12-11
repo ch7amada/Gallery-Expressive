@@ -30,6 +30,7 @@ import org.fossify.gallery.R
 import org.fossify.gallery.adapters.MediaAdapter
 import org.fossify.gallery.asynctasks.GetMediaAsynctask
 import org.fossify.gallery.extensions.*
+import org.fossify.gallery.helpers.APPLY_ALL_MEDIA_FOLDER_FILTER
 import org.fossify.gallery.helpers.GridSpacingItemDecoration
 import org.fossify.gallery.helpers.MAX_COLUMN_COUNT
 import org.fossify.gallery.helpers.MediaFetcher
@@ -37,6 +38,7 @@ import org.fossify.gallery.helpers.PATH
 import org.fossify.gallery.helpers.SHOW_ALL
 import org.fossify.gallery.helpers.VIDEO_PLAYER_APP
 import org.fossify.gallery.helpers.VIDEO_PLAYER_SYSTEM
+import org.fossify.gallery.helpers.VIEWER_SEARCH_QUERY
 import org.fossify.gallery.interfaces.MediaOperationsListener
 import org.fossify.gallery.models.Medium
 import org.fossify.gallery.models.ThumbnailItem
@@ -60,6 +62,7 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
 
     private var displayedMedia by mutableStateOf<List<ThumbnailItem>>(emptyList())
     private var queryState by mutableStateOf("")
+    private var displayedSearchQuery = ""
     private var emptyText by mutableStateOf<String?>(null)
     private var layoutRevision by mutableIntStateOf(0)
     private var selectedMediaKeys by mutableStateOf<Set<Int>>(emptySet())
@@ -236,6 +239,7 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
             runOnUiThread {
                 if (generation != searchGeneration) return@runOnUiThread
                 emptyText = null
+                displayedSearchQuery = ""
                 displayedMedia = allItems
             }
             return
@@ -250,10 +254,11 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
                 runOnUiThread {
                     if (generation != searchGeneration) return@runOnUiThread
                     emptyText = if (grouped.isEmpty()) {
-                        getString(org.fossify.commons.R.string.no_items_found)
+                        getString(R.string.no_search_matches, text)
                     } else {
                         null
                     }
+                    displayedSearchQuery = text
                     displayedMedia = grouped
                 }
             } catch (ignored: Exception) {
@@ -263,6 +268,7 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
 
     private fun setupAdapter() {
         if (mLastSearchedText.isEmpty()) {
+            displayedSearchQuery = ""
             displayedMedia = ArrayList(mAllMedia)
         } else {
             textChanged(mLastSearchedText)
@@ -289,10 +295,13 @@ class SearchActivity : SimpleActivity(), MediaOperationsListener {
     }
 
     private fun openInViewPager(path: String) {
-        MediaActivity.mMedia.clear()
+        val searching = displayedSearchQuery.isNotEmpty()
+        MediaActivity.mMedia = if (searching) ArrayList(displayedMedia) else ArrayList()
         Intent(this, ViewPagerActivity::class.java).apply {
             putExtra(PATH, path)
-            putExtra(SHOW_ALL, false)
+            putExtra(SHOW_ALL, searching)
+            putExtra(VIEWER_SEARCH_QUERY, displayedSearchQuery)
+            putExtra(APPLY_ALL_MEDIA_FOLDER_FILTER, false)
             startActivity(this)
         }
     }

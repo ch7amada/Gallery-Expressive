@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -110,6 +111,7 @@ fun RootBrowseScreen(
     onImmich: () -> Unit = {},
     onNavigateUp: (() -> Unit)? = null,
     pagerSwipeEnabled: Boolean = true,
+    selectionActive: Boolean = false,
     onDestinationPreview: (RootDestination) -> Unit = {},
     destinationTitle: (RootDestination) -> String = { title },
     destinationCountLabel: (RootDestination) -> String = { countLabel },
@@ -124,7 +126,6 @@ fun RootBrowseScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        val reducedMotion = rememberReducedMotion()
         val motion = MaterialTheme.motionScheme
         val destinations = remember(showImmich) { rootDestinations(showImmich) }
         val latestDestinations by rememberUpdatedState(destinations)
@@ -149,17 +150,12 @@ fun RootBrowseScreen(
 
         fun selectTab(destination: RootDestination) {
             val targetPage = latestDestinations.indexOf(destination)
-            notifyDestinationSelected(destination)
             if (targetPage >= 0 && (targetPage != pagerState.currentPage || pagerState.isScrollInProgress)) {
                 scope.launch {
-                    if (reducedMotion) {
-                        pagerState.scrollToPage(targetPage)
-                    } else {
-                        pagerState.animateScrollToPage(
-                            page = targetPage,
-                            animationSpec = motion.defaultSpatialSpec(),
-                        )
-                    }
+                    pagerState.animateScrollToPage(
+                        page = targetPage,
+                        animationSpec = motion.defaultSpatialSpec(),
+                    )
                 }
             }
         }
@@ -167,14 +163,10 @@ fun RootBrowseScreen(
         LaunchedEffect(selectedPage, showNavigation, searchActive) {
             if (showNavigation && !searchActive) {
                 if (pagerState.currentPage != selectedPage && pagerState.targetPage != selectedPage) {
-                    if (reducedMotion) {
-                        pagerState.scrollToPage(selectedPage)
-                    } else {
-                        pagerState.animateScrollToPage(
-                            page = selectedPage,
-                            animationSpec = motion.defaultSpatialSpec(),
-                        )
-                    }
+                    pagerState.animateScrollToPage(
+                        page = selectedPage,
+                        animationSpec = motion.defaultSpatialSpec(),
+                    )
                 }
             } else if (pagerState.currentPage != selectedPage) {
                 pagerState.scrollToPage(selectedPage)
@@ -210,14 +202,24 @@ fun RootBrowseScreen(
 
         val short = maxHeight < 580.dp
         val density = LocalDensity.current
+        val largeText = density.fontScale >= 1.3f
+        val visibleActionCount = when {
+            maxWidth < 360.dp && largeText -> 0
+            maxWidth < 360.dp || largeText -> 1
+            else -> 3
+        }
+        val showBrowseDock = showNavigation && !searchActive && !selectionActive
         var dockHeight by remember { mutableStateOf(0.dp) }
+        var headerHeight by remember { mutableStateOf(0.dp) }
         val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        // The dock is measured once, so the grid reserves exactly the space it covers.
-        val bottomClearance = if (showNavigation && !searchActive) dockHeight else navigationBarBottom
+        val bottomClearance = if (showBrowseDock) dockHeight else navigationBarBottom
         // Reserve clear header space for the expressive title and floating action capsule
         // while letting the grid scroll edge-to-edge underneath the top gradient scrim.
-        val rootTopInset = statusBarTop + if (short) 66.dp else 76.dp
+        val rootTopInset = maxOf(
+            statusBarTop + if (short) 66.dp else 76.dp,
+            headerHeight + 8.dp,
+        )
 
         Column(Modifier.fillMaxSize().imePadding()) {
             if (searchActive) {
@@ -293,9 +295,11 @@ fun RootBrowseScreen(
                         destinationTitle = destinationTitle,
                         destinationCountLabel = destinationCountLabel,
                         actions = destinationActions(activeDestination),
+                        visibleActionCount = visibleActionCount,
                         short = short,
-                        reducedMotion = reducedMotion,
-                        modifier = Modifier.align(Alignment.TopCenter),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
                     )
                 }
             } else {
@@ -305,6 +309,7 @@ fun RootBrowseScreen(
                     countLabel = destinationCountLabel(selectedDestination),
                     onNavigateUp = onNavigateUp,
                     actions = actions,
+                    visibleActionCount = visibleActionCount,
                     short = short,
                 )
                 // Folder drilling and contextual roots keep the contained search affordance.
@@ -352,7 +357,7 @@ fun RootBrowseScreen(
             }
         }
 
-        if (showNavigation && !searchActive) {
+        if (showBrowseDock) {
             GalleryBottomNavigation(
                 selectedDestination = activeDestination,
                 onFolders = { selectTab(RootDestination.FOLDERS) },
@@ -370,10 +375,9 @@ fun RootBrowseScreen(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun AnimatedContentTransitionScope<RootDestination>.rootTabSlideTransition(
     motion: MotionScheme,
-    reducedMotion: Boolean,
     slideFraction: Float = 1f,
 ): ContentTransform {
-    if (reducedMotion || initialState == targetState) {
+    if (initialState == targetState) {
         return EnterTransition.None togetherWith ExitTransition.None
     }
     val direction = when (rootTabSlideDirection(initialState, targetState)) {
@@ -402,8 +406,8 @@ private fun RootFloatingHeader(
     destinationTitle: (RootDestination) -> String,
     destinationCountLabel: (RootDestination) -> String,
     actions: List<GalleryAction>,
+    visibleActionCount: Int,
     short: Boolean,
-    reducedMotion: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val topActions = actions.filterNot { it.icon == Icons.Rounded.Search }
@@ -422,7 +426,6 @@ private fun RootFloatingHeader(
             transitionSpec = {
                 rootTabSlideTransition(
                     motion = motion,
-                    reducedMotion = reducedMotion,
                     slideFraction = HEADER_SLIDE_FRACTION,
                 )
             },
@@ -440,7 +443,7 @@ private fun RootFloatingHeader(
                         MaterialTheme.typography.headlineMediumEmphasized
                     },
                     color = colors.onSurface,
-                    maxLines = 1,
+                    maxLines = if (visibleActionCount < 3) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading() },
                 )
@@ -465,6 +468,7 @@ private fun RootFloatingHeader(
             ) {
                 GalleryTopActions(
                     actions = topActions,
+                    visibleActionCount = visibleActionCount,
                     modifier = Modifier.padding(horizontal = 2.dp),
                 )
             }
@@ -479,6 +483,7 @@ private fun CompactHeader(
     countLabel: String,
     onNavigateUp: (() -> Unit)?,
     actions: List<GalleryAction>,
+    visibleActionCount: Int,
     short: Boolean,
 ) {
     val topActions = actions.filterNot { it.icon == Icons.Rounded.Search }
@@ -509,7 +514,7 @@ private fun CompactHeader(
                     MaterialTheme.typography.headlineMediumEmphasized
                 },
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = if (visibleActionCount < 3) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
@@ -523,7 +528,7 @@ private fun CompactHeader(
                 )
             }
         }
-        GalleryTopActions(actions = topActions)
+        GalleryTopActions(actions = topActions, visibleActionCount = visibleActionCount)
     }
 }
 

@@ -234,7 +234,7 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
         )
         mPlaybackSpeedPill = binding.playbackSpeedPill
         setContent {
-            GalleryExpressiveTheme {
+            GalleryExpressiveTheme(darkStatusBar = true) {
                 VideoContent()
             }
         }

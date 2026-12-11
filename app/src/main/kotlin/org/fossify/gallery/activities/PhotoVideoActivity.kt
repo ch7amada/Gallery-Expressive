@@ -161,7 +161,7 @@ open class PhotoVideoActivity : BaseViewerActivity(), ViewPagerFragment.Fragment
         val chromeOverlay = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                GalleryExpressiveTheme {
+                GalleryExpressiveTheme(darkStatusBar = true) {
                     PhotoVideoChrome()
                 }
             }
