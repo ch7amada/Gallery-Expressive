@@ -1,0 +1,3 @@
+- Keep viewer paging within search results and show a clearer empty state when a search has no matches.
+- Replace the floating dock with the selection toolbar during multi-select and keep dock sizing consistent across Immich connection states.
+- Improve large-text layout scaling in browse and editor controls, keep system bar icons readable over media, and refine root tab motion.
