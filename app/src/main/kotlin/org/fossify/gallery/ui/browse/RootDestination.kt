@@ -11,6 +11,12 @@ internal fun rootDestinations(showImmich: Boolean): List<RootDestination> =
         listOf(RootDestination.FOLDERS, RootDestination.ALL_MEDIA)
     }
 
+/** Stable pager key for [index], safe if a transient pager index falls outside [destinations]. */
+internal fun rootPageKey(
+    destinations: List<RootDestination>,
+    index: Int,
+): Any = destinations.getOrNull(index)?.name ?: index
+
 /** Logical horizontal direction for sliding between peer root tabs (layout-direction aware). */
 internal enum class TabSlideDirection {
     TOWARD_START,

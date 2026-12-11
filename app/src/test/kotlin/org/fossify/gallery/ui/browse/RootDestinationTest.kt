@@ -52,4 +52,16 @@ class RootDestinationTest {
             rootDestinations(showImmich = true),
         )
     }
+
+    @Test
+    fun pageKeyUsesDestinationNameAndHandlesOutOfBoundsSafely() {
+        val withoutImmich = rootDestinations(showImmich = false)
+        assertEquals("FOLDERS", rootPageKey(withoutImmich, 0))
+        assertEquals("ALL_MEDIA", rootPageKey(withoutImmich, 1))
+        assertEquals(2, rootPageKey(withoutImmich, 2))
+        assertEquals(-1, rootPageKey(withoutImmich, -1))
+
+        val withImmich = rootDestinations(showImmich = true)
+        assertEquals("IMMICH", rootPageKey(withImmich, 2))
+    }
 }

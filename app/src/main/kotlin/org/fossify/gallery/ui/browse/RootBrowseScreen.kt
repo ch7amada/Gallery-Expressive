@@ -119,93 +119,95 @@ fun RootBrowseScreen(
     },
     gridContent: @Composable (RootDestination, Modifier, Dp, Dp) -> Unit,
 ) {
-    val reducedMotion = rememberReducedMotion()
-    val motion = MaterialTheme.motionScheme
-    val destinations = remember(showImmich) { rootDestinations(showImmich) }
-    val selectedPage = destinations.indexOf(selectedDestination).coerceAtLeast(0)
-    val pagerState = rememberPagerState(initialPage = selectedPage) { destinations.size }
-    val scope = rememberCoroutineScope()
-    val latestSelectedDestination by rememberUpdatedState(selectedDestination)
-    val latestDestinations by rememberUpdatedState(destinations)
-    val latestOnFolders by rememberUpdatedState(onFolders)
-    val latestOnAllMedia by rememberUpdatedState(onAllMedia)
-    val latestOnImmich by rememberUpdatedState(onImmich)
-    val latestOnDestinationPreview by rememberUpdatedState(onDestinationPreview)
-
-    fun notifyDestinationSelected(destination: RootDestination) {
-        when (destination) {
-            RootDestination.FOLDERS -> latestOnFolders()
-            RootDestination.ALL_MEDIA -> latestOnAllMedia()
-            RootDestination.IMMICH -> latestOnImmich()
-        }
-    }
-
-    fun selectTab(destination: RootDestination) {
-        val targetPage = destinations.indexOf(destination)
-        notifyDestinationSelected(destination)
-        if (targetPage >= 0 && (targetPage != pagerState.currentPage || pagerState.isScrollInProgress)) {
-            scope.launch {
-                if (reducedMotion) {
-                    pagerState.scrollToPage(targetPage)
-                } else {
-                    pagerState.animateScrollToPage(
-                        page = targetPage,
-                        animationSpec = motion.defaultSpatialSpec(),
-                    )
-                }
-            }
-        }
-    }
-
-    LaunchedEffect(selectedPage, showNavigation, searchActive) {
-        if (showNavigation && !searchActive) {
-            if (pagerState.currentPage != selectedPage && pagerState.targetPage != selectedPage) {
-                if (reducedMotion) {
-                    pagerState.scrollToPage(selectedPage)
-                } else {
-                    pagerState.animateScrollToPage(
-                        page = selectedPage,
-                        animationSpec = motion.defaultSpatialSpec(),
-                    )
-                }
-            }
-        } else if (pagerState.currentPage != selectedPage) {
-            pagerState.scrollToPage(selectedPage)
-        }
-    }
-
-    LaunchedEffect(pagerState, showNavigation, searchActive) {
-        if (!showNavigation || searchActive) return@LaunchedEffect
-        snapshotFlow { pagerState.targetPage }
-            .distinctUntilChanged()
-            .collect { page ->
-                latestDestinations.getOrNull(page)?.let { latestOnDestinationPreview(it) }
-            }
-    }
-
-    LaunchedEffect(pagerState, showNavigation, searchActive) {
-        if (!showNavigation || searchActive) return@LaunchedEffect
-        snapshotFlow { pagerState.settledPage }
-            .distinctUntilChanged()
-            .collect { page ->
-                val settledDestination = latestDestinations.getOrNull(page) ?: return@collect
-                if (settledDestination != latestSelectedDestination) {
-                    notifyDestinationSelected(settledDestination)
-                }
-            }
-    }
-
-    val activeDestination = if (showNavigation && !searchActive) {
-        destinations.getOrElse(pagerState.targetPage) { selectedDestination }
-    } else {
-        selectedDestination
-    }
-
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
+        val reducedMotion = rememberReducedMotion()
+        val motion = MaterialTheme.motionScheme
+        val destinations = remember(showImmich) { rootDestinations(showImmich) }
+        val latestDestinations by rememberUpdatedState(destinations)
+        val selectedPage = destinations.indexOf(selectedDestination).coerceAtLeast(0)
+        // Keep pagerState in the same composition scope as HorizontalPager so pageCount and
+        // page key/content lambdas never diverge across BoxWithConstraints subcomposition.
+        val pagerState = rememberPagerState(initialPage = selectedPage) { latestDestinations.size }
+        val scope = rememberCoroutineScope()
+        val latestSelectedDestination by rememberUpdatedState(selectedDestination)
+        val latestOnFolders by rememberUpdatedState(onFolders)
+        val latestOnAllMedia by rememberUpdatedState(onAllMedia)
+        val latestOnImmich by rememberUpdatedState(onImmich)
+        val latestOnDestinationPreview by rememberUpdatedState(onDestinationPreview)
+
+        fun notifyDestinationSelected(destination: RootDestination) {
+            when (destination) {
+                RootDestination.FOLDERS -> latestOnFolders()
+                RootDestination.ALL_MEDIA -> latestOnAllMedia()
+                RootDestination.IMMICH -> latestOnImmich()
+            }
+        }
+
+        fun selectTab(destination: RootDestination) {
+            val targetPage = latestDestinations.indexOf(destination)
+            notifyDestinationSelected(destination)
+            if (targetPage >= 0 && (targetPage != pagerState.currentPage || pagerState.isScrollInProgress)) {
+                scope.launch {
+                    if (reducedMotion) {
+                        pagerState.scrollToPage(targetPage)
+                    } else {
+                        pagerState.animateScrollToPage(
+                            page = targetPage,
+                            animationSpec = motion.defaultSpatialSpec(),
+                        )
+                    }
+                }
+            }
+        }
+
+        LaunchedEffect(selectedPage, showNavigation, searchActive) {
+            if (showNavigation && !searchActive) {
+                if (pagerState.currentPage != selectedPage && pagerState.targetPage != selectedPage) {
+                    if (reducedMotion) {
+                        pagerState.scrollToPage(selectedPage)
+                    } else {
+                        pagerState.animateScrollToPage(
+                            page = selectedPage,
+                            animationSpec = motion.defaultSpatialSpec(),
+                        )
+                    }
+                }
+            } else if (pagerState.currentPage != selectedPage) {
+                pagerState.scrollToPage(selectedPage)
+            }
+        }
+
+        LaunchedEffect(pagerState, showNavigation, searchActive) {
+            if (!showNavigation || searchActive) return@LaunchedEffect
+            snapshotFlow { pagerState.targetPage }
+                .distinctUntilChanged()
+                .collect { page ->
+                    latestDestinations.getOrNull(page)?.let { latestOnDestinationPreview(it) }
+                }
+        }
+
+        LaunchedEffect(pagerState, showNavigation, searchActive) {
+            if (!showNavigation || searchActive) return@LaunchedEffect
+            snapshotFlow { pagerState.settledPage }
+                .distinctUntilChanged()
+                .collect { page ->
+                    val settledDestination = latestDestinations.getOrNull(page) ?: return@collect
+                    if (settledDestination != latestSelectedDestination) {
+                        notifyDestinationSelected(settledDestination)
+                    }
+                }
+        }
+
+        val activeDestination = if (showNavigation && !searchActive) {
+            destinations.getOrElse(pagerState.targetPage) { selectedDestination }
+        } else {
+            selectedDestination
+        }
+
         val short = maxHeight < 580.dp
         val density = LocalDensity.current
         var dockHeight by remember { mutableStateOf(0.dp) }
@@ -253,9 +255,9 @@ fun RootBrowseScreen(
                             state = pagerState,
                             snapAnimationSpec = motion.defaultSpatialSpec(),
                         ),
-                        key = { destinations[it].name },
+                        key = { index -> rootPageKey(latestDestinations, index) },
                     ) { page ->
-                        val destination = destinations[page]
+                        val destination = latestDestinations.getOrNull(page) ?: return@HorizontalPager
                         val tabEmptyState = destinationEmptyState(destination)
                         GridArea(
                             emptyTitle = tabEmptyState?.title,
