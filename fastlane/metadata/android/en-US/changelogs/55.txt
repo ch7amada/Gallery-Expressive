@@ -1,0 +1,1 @@
+- Fix a crash when connecting Immich caused by the root tab pager count updating ahead of tab page content.
