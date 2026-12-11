@@ -1,4 +1,2 @@
-Changed:
-
-• Updated translations
-
+- Swipe horizontally or tap bottom navigation tabs to smoothly slide between Folders, All media, and Immich with Material 3 Expressive motion.
+- Keep each root tab's header, actions, and empty state synchronized during transitions and respect reduced-motion settings.
