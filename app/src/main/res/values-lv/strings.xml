@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_launcher_name">Galerija</string>
     <string name="keep_screen_on_fullscreen_photos">Paturēt ekrānu ieslēgtu, kamēr attēli tiek apskatīti pilnekrānā</string>
     <plurals name="restore_confirmation">
         <item quantity="zero">Vai tiešām atjaunot %d datņu?</item>
